@@ -11,9 +11,6 @@ if %errorlevel% equ 0 (
 
 echo ⚙️ uv not found, starting installation...
 
-:: Set proxy for installation
-set HTTPS_PROXY=http://127.0.0.1:7890
-
 :: Install uv via official script
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 

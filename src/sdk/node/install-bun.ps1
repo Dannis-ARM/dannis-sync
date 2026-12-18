@@ -1,5 +1,3 @@
-$env:HTTPS_PROXY="http://localhost:7890"
-
 # Check if already installed
 if (Get-Command "bun" -ErrorAction SilentlyContinue) {
     Write-Host "bun already installed"; bun --version; exit 0

@@ -64,6 +64,37 @@ def check_scoop(package: str) -> Callable[[], bool]:
     return _check
 
 
+def ensure_scoop_bucket(bucket: str) -> Callable[[], None]:
+    """Return a callable that adds a scoop bucket if not already present.
+
+    Idempotent: checks `scoop bucket list` first and skips the add when the
+    bucket already exists.
+    """
+    def _ensure() -> None:
+        if shutil.which("scoop") is None:
+            logger.error("Scoop not found, cannot ensure bucket %s", bucket)
+            return
+        try:
+            result = subprocess.run(
+                ["cmd.exe", "/c", "scoop", "bucket", "list"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if bucket in result.stdout:
+                logger.debug(f"✅ Scoop bucket already present: {bucket}")
+                return
+            logger.info(f"➕ Adding scoop bucket: {bucket}")
+            subprocess.run(
+                ["cmd.exe", "/c", "scoop", "bucket", "add", bucket],
+                check=True,
+                timeout=120,
+            )
+        except subprocess.SubprocessError as e:
+            logger.error(f"❌ Failed to ensure scoop bucket {bucket}: {e}")
+    return _ensure
+
+
 def run_pre_check(check) -> bool:
     """Run a pre-check (callable or command string).
 

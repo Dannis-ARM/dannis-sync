@@ -1,9 +1,6 @@
 ### 优化后的幂等性脚本 ###
 
-# 1. 配置代理 (覆盖操作，天然幂等)
-scoop config proxy 127.0.0.1:7890
-
-# 2. 配置 aria2 (覆盖操作，天然幂等)
+# 1. 配置 aria2 (覆盖操作，天然幂等)
 scoop config aria2-enabled true
 scoop config aria2-max-connection-per-server 16
 scoop config aria2-split 32

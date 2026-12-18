@@ -11,6 +11,7 @@ Sets up the entire Windows development environment:
 VSCode Sync is in src/sync/vsc/ — config files live at src/sync/vsc/vsc-configs/.
 """
 import argparse
+import json
 import logging
 from pathlib import Path
 
@@ -32,6 +33,17 @@ def setup_logging(verbose: bool):
 logger = logging.getLogger(__name__)
 
 
+def _load_proxy_ports(project_root: Path) -> list[int]:
+    """Read the proxy port list from versions.json, falling back to defaults."""
+    versions_path = project_root / "src" / "versions.json"
+    try:
+        with open(versions_path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data.get("proxy_ports")
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
 def main():
     parser = argparse.ArgumentParser(description="Bootstrap development environment")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show all logs")
@@ -41,6 +53,14 @@ def main():
 
     project_root = Path(__file__).parent.parent.resolve()
     logger.info(f"📍 Project root: {project_root}")
+
+    # ------------------------------
+    # Step 0: Detect and inject proxy
+    # ------------------------------
+    from bootstrap.proxy import inject_proxy_env
+    proxy = inject_proxy_env(_load_proxy_ports(project_root))
+    logger.info(f"🌐 Proxy detected and injected: {proxy}")
+
     logger.info("🚀 Starting full bootstrap...\n")
 
     # ------------------------------

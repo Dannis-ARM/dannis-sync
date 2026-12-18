@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import List, Set
 
 from .models import Software, Task
-from .runner import run_script
+from .runner import run_script, run_command
 from .registry import register_software
 from .precheck import run_pre_check
 
@@ -40,7 +40,12 @@ class BootstrapOrchestrator:
 
         for task in software.tasks:
             logger.info(f"🔹 Task: {task.name}")
-            run_script(task.script_path)
+            if task.command is not None:
+                run_command(task.command)
+            elif task.action is not None:
+                task.action()
+            else:
+                run_script(task.script_path)
 
         self.installed.add(software.name)
         logger.info(f"✅ Completed: {software.name}")

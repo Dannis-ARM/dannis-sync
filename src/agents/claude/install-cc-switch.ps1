@@ -7,9 +7,6 @@ $url = "https://github.com/farion1231/cc-switch/releases/download/v$version/CC-S
 $targetDir = Join-Path $env:APPDATA "CC-Switch"
 $zipPath = Join-Path $env:TEMP "CC-Switch.zip"
 
-$proxy = "http://127.0.0.1:7890"
-$env:HTTP_PROXY = $env:HTTPS_PROXY = $proxy
-
 # 检查是否已安装该版本或更新版本
 $versionFile = Join-Path $targetDir "version.txt"
 if (Test-Path $versionFile) {
@@ -31,7 +28,7 @@ if (Test-Path $versionFile) {
 }
 
 Write-Host "Downloading..."
-Invoke-WebRequest $url -OutFile $zipPath -Proxy $proxy -UseBasicParsing
+Invoke-WebRequest $url -OutFile $zipPath -Proxy $env:HTTPS_PROXY -UseBasicParsing
 
 # Check if cc-switch is running and kill it before installation (after download succeeds)
 $processNames = @("CC-Switch", "cc-switch")

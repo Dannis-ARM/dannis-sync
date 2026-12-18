@@ -8,14 +8,26 @@ from typing import Callable, Optional, List, Union
 
 @dataclass
 class Task:
-    """A single installation task that executes a script."""
+    """A single installation task that executes a script, a command, or an action.
+
+    Exactly one of `script_path`, `command`, or `action` must be provided.
+    """
     name: str
-    script_path: Path
+    script_path: Optional[Path] = None
+    command: Optional[list[str]] = None
+    action: Optional[Callable[[], None]] = None
     description: str = ""
 
     def __post_init__(self):
         if not self.description:
             self.description = f"Install {self.name}"
+        provided = sum(
+            x is not None for x in (self.script_path, self.command, self.action)
+        )
+        if provided != 1:
+            raise ValueError(
+                f"Task '{self.name}' must have exactly one of script_path, command, or action"
+            )
 
 
 PreCheck = Union[Callable[[], bool], str, None]

@@ -3,9 +3,10 @@ Registry of all Software available for installation.
 
 This is where you add new Software!
 """
+import os
 from pathlib import Path
 from .models import Software, Task
-from .precheck import check_command, check_scoop
+from .precheck import check_command, check_scoop, ensure_scoop_bucket
 
 
 def get_project_root() -> Path:
@@ -39,6 +40,14 @@ def register_software() -> list[Software]:
     ).add_task(Task(
         name="Install Scoop",
         script_path=src_dir / "install-scoop.ps1",
+    ))
+
+    scoop_proxy = Software(
+        name="Scoop Proxy",
+        description="Persist detected proxy into scoop config",
+    ).depends_on(scoop).add_task(Task(
+        name="Configure Scoop proxy",
+        command=["scoop", "config", "proxy", os.environ.get("SCOOP_PROXY", "")],
     ))
 
     # ------------------------------
@@ -100,7 +109,7 @@ def register_software() -> list[Software]:
         pre_check=check_scoop("gh"),
     ).add_task(Task(
         name="Install GitHub CLI",
-        script_path=src_dir / "tools" / "github-cli" / "install-gh.ps1",
+        command=["scoop", "install", "gh"],
     ))
 
     windows_terminal = Software(
@@ -108,8 +117,11 @@ def register_software() -> list[Software]:
         description="Modern Windows terminal",
         pre_check=check_scoop("windows-terminal"),
     ).add_task(Task(
+        name="Ensure extras bucket",
+        action=ensure_scoop_bucket("extras"),
+    )).add_task(Task(
         name="Install Windows Terminal",
-        script_path=src_dir / "tools" / "windows-terminal" / "install-terminal.ps1",
+        command=["scoop", "install", "windows-terminal"],
     ))
 
     jq = Software(
@@ -118,7 +130,7 @@ def register_software() -> list[Software]:
         pre_check=check_command("jq"),
     ).add_task(Task(
         name="Install jq",
-        script_path=src_dir / "tools" / "jq" / "install-jq.ps1",
+        command=["scoop", "install", "jq"],
     ))
 
     # ------------------------------
@@ -159,6 +171,7 @@ def register_software() -> list[Software]:
 
     INSTALL_ORDER = [
         scoop,
+        scoop_proxy,
         # SDKs
         java,
         python_uv,

@@ -1,5 +1,3 @@
-$env:HTTPS_PROXY="http://localhost:7890"
-
 # Check if already installed
 if (Get-Command "pnpm" -ErrorAction SilentlyContinue) {
     Write-Host "pnpm already installed"; pnpm --version; exit 0

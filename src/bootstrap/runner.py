@@ -117,6 +117,45 @@ def run_batch_script(script_path: Path, capture_output: Optional[bool] = None) -
         raise ScriptRunnerError(error_msg) from e
 
 
+def run_command(command: list[str], capture_output: Optional[bool] = None) -> Optional[str]:
+    """Run a shell command via cmd.exe (scoop shims are .cmd files).
+
+    Args:
+        command: Command and args as a list of strings
+        capture_output: Whether to capture output (None = auto based on log level)
+
+    Returns:
+        Captured output if capture_output is True, else None
+
+    Raises:
+        ScriptRunnerError: If the command execution fails
+    """
+    if capture_output is None:
+        capture_output = not _VERBOSE
+
+    if logger.getEffectiveLevel() <= logging.INFO:
+        logger.info(f"🚀 Running command: {' '.join(command)}")
+
+    try:
+        result = subprocess.run(
+            ["cmd.exe", "/c", *command],
+            check=True,
+            capture_output=capture_output,
+            text=True,
+            encoding="utf-8",
+            errors="replace"
+        )
+        return result.stdout if capture_output else None
+    except subprocess.CalledProcessError as e:
+        error_msg = f"❌ Command failed: {' '.join(command)}"
+        logger.error(error_msg)
+        if e.stdout:
+            logger.error(f"   Output: {e.stdout}")
+        if e.stderr:
+            logger.error(f"   Error: {e.stderr}")
+        raise ScriptRunnerError(error_msg) from e
+
+
 def run_script(script_path: Path, capture_output: Optional[bool] = None) -> Optional[str]:
     """Run a script based on its file extension.
 

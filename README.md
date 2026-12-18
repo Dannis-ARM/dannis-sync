@@ -20,9 +20,9 @@ Automated installation scripts for:
 - **Python** - uv package manager ([src/sdk/python/](src/sdk/python/))
 - **Node.js** - pnpm & bun ([src/sdk/node/](src/sdk/node/))
 - **PowerShell** - Latest PowerShell installation ([src/tools/pwsh/](src/tools/pwsh/))
-- **GitHub CLI** - gh command-line tool ([src/tools/github-cli/](src/tools/github-cli/))
-- **Windows Terminal** - Modern terminal ([src/tools/windows-terminal/](src/tools/windows-terminal/))
 - **Scoop** - Windows package manager ([src/install-scoop.ps1](src/install-scoop.ps1))
+
+Common Scoop apps (GitHub CLI, Windows Terminal, jq) are declared as a manifest in [src/versions.json](src/versions.json) under `scoop_apps` and installed in bulk via the bootstrap registry — no per-app wrapper scripts.
 
 ### 🤖 Agent & Skill Setup
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
