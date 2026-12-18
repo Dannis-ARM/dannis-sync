@@ -2,11 +2,12 @@
 Bootstrap orchestrator - manages the entire installation flow.
 """
 import logging
+import time
 from pathlib import Path
 from typing import List, Set
 
 from .models import Software, Task
-from .runner import run_script, run_command
+from .runner import run_script, run_command, ScriptRunnerError
 from .registry import register_software
 from .precheck import run_pre_check
 
@@ -24,6 +25,33 @@ class BootstrapOrchestrator:
         """Check if all dependencies of a Software are installed."""
         return all(dep in self.installed for dep in software.dependencies)
 
+    @staticmethod
+    def _task_label(task: Task) -> str:
+        if task.command is not None:
+            return " ".join(task.command)
+        if task.action is not None:
+            return task.name
+        return task.script_path.name
+
+    def _run_task(self, task: Task) -> None:
+        """Run a single Task and log its duration and success/failure."""
+        label = self._task_label(task)
+        start = time.perf_counter()
+        try:
+            logger.info(f"🔹 {label}")
+            if task.command is not None:
+                run_command(task.command)
+            elif task.action is not None:
+                task.action()
+            else:
+                run_script(task.script_path)
+        except ScriptRunnerError:
+            elapsed = time.perf_counter() - start
+            logger.error(f"❌ {label} failed ({elapsed:.1f}s)")
+            raise
+        elapsed = time.perf_counter() - start
+        logger.info(f"⏱️  {label}: {elapsed:.1f}s ✅")
+
     def _install_software(self, software: Software) -> None:
         """Install a single Software by running all its Tasks."""
         if not software.enabled:
@@ -39,16 +67,9 @@ class BootstrapOrchestrator:
                 return
 
         for task in software.tasks:
-            logger.info(f"🔹 Task: {task.name}")
-            if task.command is not None:
-                run_command(task.command)
-            elif task.action is not None:
-                task.action()
-            else:
-                run_script(task.script_path)
+            self._run_task(task)
 
         self.installed.add(software.name)
-        logger.info(f"✅ Completed: {software.name}")
 
     def run(self) -> None:
         """Run the entire bootstrap process."""

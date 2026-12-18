@@ -52,9 +52,6 @@ def run_powershell_script(script_path: Path, capture_output: Optional[bool] = No
     if capture_output is None:
         capture_output = not _VERBOSE
 
-    if logger.getEffectiveLevel() <= logging.INFO:
-        logger.info(f"🚀 Running PowerShell script: {script_path.name}")
-
     try:
         result = subprocess.run(
             [get_pwsh_path(), "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
@@ -98,9 +95,6 @@ def run_batch_script(script_path: Path, capture_output: Optional[bool] = None) -
     if capture_output is None:
         capture_output = not _VERBOSE
 
-    if logger.getEffectiveLevel() <= logging.INFO:
-        logger.info(f"🚀 Running batch script: {script_path.name}")
-
     try:
         result = subprocess.run(
             ["cmd.exe", "/c", str(script_path)],
@@ -132,9 +126,6 @@ def run_command(command: list[str], capture_output: Optional[bool] = None) -> Op
     """
     if capture_output is None:
         capture_output = not _VERBOSE
-
-    if logger.getEffectiveLevel() <= logging.INFO:
-        logger.info(f"🚀 Running command: {' '.join(command)}")
 
     try:
         result = subprocess.run(

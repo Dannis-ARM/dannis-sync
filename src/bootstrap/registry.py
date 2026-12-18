@@ -153,7 +153,7 @@ def register_software() -> list[Software]:
         # (it's a simple batch script that copies files, idempotent anyway)
     ).depends_on(claude_cli, node_pnpm).add_task(Task(
         name="Setup Skills",
-        script_path=src_dir / "agents" / "setup-skills.bat",
+        script_path=src_dir / "agents" / "setup-skills.ps1",
     ))
     
     claude_statusline = Software(
