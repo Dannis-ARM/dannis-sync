@@ -16,15 +16,22 @@ import logging
 from pathlib import Path
 
 
+class BootstrapFormatter(logging.Formatter):
+    """Drop the timestamp/level prefix for INFO; keep it for warnings/errors."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        if record.levelno == logging.INFO:
+            return record.getMessage()
+        return f"{record.levelname}: {record.getMessage()}"
+
+
 def setup_logging(verbose: bool):
     """Configure logging based on verbose flag."""
     # Always show INFO for our own logs, only script output capture is controlled by verbose
     level = logging.INFO
-    logging.basicConfig(
-        level=level,
-        format='%(asctime)s | %(levelname)-8s | %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
-    )
+    handler = logging.StreamHandler()
+    handler.setFormatter(BootstrapFormatter())
+    logging.basicConfig(level=level, handlers=[handler])
     # Store verbose flag globally for runner to access
     import bootstrap.runner as runner
     runner._VERBOSE = verbose

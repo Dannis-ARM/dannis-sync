@@ -146,16 +146,10 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "claude" / "install-cc.ps1",
     ))
 
-    claude_skills = Software(
-        name="Claude Skills",
-        description="Claude Code skills (tdd, grill-with-docs, handoff, etc.)",
-        # Skills don't have a simple "installed" check - always run
-        # (it's a simple batch script that copies files, idempotent anyway)
-    ).depends_on(claude_cli, node_pnpm).add_task(Task(
-        name="Setup Skills",
-        script_path=src_dir / "agents" / "setup-skills.ps1",
-    ))
-    
+    # NOTE: Claude Code skills (tdd, handoff, etc.) are project-scoped assets
+    # managed per-project via `skills-lock.json`, NOT installed by bootstrap.
+    # The `skills` CLI itself is fetched on-demand via `npx skills@<version>`.
+
     claude_statusline = Software(
         name="Claude Statusline",
         description="Claude Statusline (token usage, model selection)",
@@ -184,7 +178,6 @@ def register_software() -> list[Software]:
         jq,
         # Agents
         claude_cli,
-        claude_skills,
         claude_statusline,
     ]
 

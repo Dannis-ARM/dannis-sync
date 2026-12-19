@@ -34,13 +34,6 @@ Dannis, professional Software Developer.
 - **Scripts**: Must be idempotent
 - **Style**: Concise yet readable
 
-### For Gemini
-- No canvas elements unless allowed.
-
-### Mermaid
-- Standard syntax, dark mode friendly, high contrast, low saturation
-- Output **only** Mermaid code block.
-
 ### Continuous Deployment onto Linux
 - Upload to `~/.activate/<intention>` on target
 
