@@ -131,7 +131,8 @@ uv run pytest
 
 MIT License - see [LICENSE](LICENSE) for details.
 
-## Author
+## Skills Usage
+- https://github.com/mattpocock/skills
 
-Dannis - [hzzhanyuyang@gmail.com](mailto:hzzhanyuyang@gmail.com)
+
 
