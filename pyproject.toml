@@ -7,6 +7,9 @@ authors = [
     { name = "Dannis", email = "hzzhanyuyang@gmail.com" }
 ]
 requires-python = ">=3.10"
+dependencies = [
+    "rich>=13",
+]
 
 [project.scripts]
 vsc-sync = "sync.vsc.vscode_config:main"

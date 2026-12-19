@@ -4,22 +4,35 @@ Bootstrap orchestrator - manages the entire installation flow.
 import logging
 import time
 from pathlib import Path
-from typing import List, Set
+from typing import Callable, List, Optional, Set
 
-from .models import Software, Task
+from .models import Outcome, Software, Task
 from .runner import run_script, run_command, ScriptRunnerError
 from .registry import register_software
 from .precheck import run_pre_check
 
 logger = logging.getLogger(__name__)
 
+EventCallback = Callable[[str, dict], None]
+
 
 class BootstrapOrchestrator:
-    """Orchestrates the installation of Software in the correct order."""
+    """Orchestrates the installation of Software in the correct order.
 
-    def __init__(self, software_list: List[Software]):
+    Fail-soft: a failed Software does not abort the run. Software that does not
+    depend on it still install; dependents are marked ``skipped``. The run
+    returns an :class:`Outcome` per Software so the caller can render a summary
+    and choose the exit code.
+    """
+
+    def __init__(self, software_list: List[Software], on_event: Optional[EventCallback] = None):
         self.software_list = software_list
         self.installed: Set[str] = set()
+        self.on_event = on_event
+
+    def _emit(self, event: str, **data) -> None:
+        if self.on_event is not None:
+            self.on_event(event, data)
 
     def _can_install(self, software: Software) -> bool:
         """Check if all dependencies of a Software are installed."""
@@ -33,12 +46,11 @@ class BootstrapOrchestrator:
             return task.name
         return task.script_path.name
 
-    def _run_task(self, task: Task) -> None:
-        """Run a single Task and log its duration and success/failure."""
+    def _run_task(self, task: Task, software_name: str) -> None:
+        """Run a single Task, emitting its duration and success/failure."""
         label = self._task_label(task)
         start = time.perf_counter()
         try:
-            logger.info(f"🔹 {label}")
             if task.command is not None:
                 run_command(task.command)
             elif task.action is not None:
@@ -47,45 +59,58 @@ class BootstrapOrchestrator:
                 run_script(task.script_path)
         except ScriptRunnerError:
             elapsed = time.perf_counter() - start
-            logger.error(f"❌ {label} failed ({elapsed:.1f}s)")
+            self._emit("task_failed", software=software_name, label=label, elapsed=elapsed)
             raise
         elapsed = time.perf_counter() - start
-        logger.info(f"⏱️  {label}: {elapsed:.1f}s ✅")
+        self._emit("task_done", software=software_name, label=label, elapsed=elapsed)
 
-    def _install_software(self, software: Software) -> None:
+    def _install_software(self, software: Software) -> Outcome:
         """Install a single Software by running all its Tasks."""
+        start = time.perf_counter()
+
         if not software.enabled:
-            logger.info(f"⏭️ Skipping disabled software: {software.name}")
-            return
+            self._emit("software_disabled", name=software.name)
+            return Outcome(software.name, "disabled")
 
-        # Run pre-check first (in Python, no PowerShell spawned yet)
-        if software.pre_check is not None:
-            logger.debug(f"🔍 Running pre-check for: {software.name}")
-            if run_pre_check(software.pre_check):
-                logger.info(f"✨ {software.name} already installed, skipping")
-                self.installed.add(software.name)
-                return
+        if software.pre_check is not None and run_pre_check(software.pre_check):
+            elapsed = time.perf_counter() - start
+            self._emit("software_already_installed", name=software.name, elapsed=elapsed)
+            self.installed.add(software.name)
+            return Outcome(software.name, "already-installed", elapsed)
 
-        for task in software.tasks:
-            self._run_task(task)
+        try:
+            for task in software.tasks:
+                self._run_task(task, software.name)
+        except ScriptRunnerError as e:
+            elapsed = time.perf_counter() - start
+            self._emit("software_failed", name=software.name, elapsed=elapsed, error=str(e))
+            return Outcome(software.name, "failed", elapsed, error=str(e))
 
+        elapsed = time.perf_counter() - start
         self.installed.add(software.name)
+        self._emit("software_installed", name=software.name, elapsed=elapsed)
+        return Outcome(software.name, "installed", elapsed)
 
-    def run(self) -> None:
-        """Run the entire bootstrap process."""
-        # Simple linear installation (order respects dependencies)
-        for software in self.software_list:
+    def run(self) -> List[Outcome]:
+        """Run the entire bootstrap process, returning one Outcome per Software."""
+        outcomes: List[Outcome] = []
+        total = len(self.software_list)
+
+        for index, software in enumerate(self.software_list, start=1):
             if not self._can_install(software):
                 missing = [dep for dep in software.dependencies if dep not in self.installed]
-                logger.warning(f"⚠️ Skipping {software.name} - missing dependencies: {missing}")
+                self._emit("software_skipped", name=software.name, index=index, total=total, missing=missing)
+                outcomes.append(Outcome(software.name, "skipped"))
                 continue
 
-            self._install_software(software)
+            self._emit("software_start", name=software.name, index=index, total=total)
+            outcomes.append(self._install_software(software))
+
+        return outcomes
 
 
-def run_bootstrap() -> None:
+def run_bootstrap(on_event: Optional[EventCallback] = None) -> List[Outcome]:
     """Main entry point to run the bootstrap."""
     software_list = register_software()
-    orchestrator = BootstrapOrchestrator(software_list)
-    orchestrator.run()
-
+    orchestrator = BootstrapOrchestrator(software_list, on_event=on_event)
+    return orchestrator.run()

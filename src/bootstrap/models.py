@@ -34,6 +34,15 @@ PreCheck = Union[Callable[[], bool], str, None]
 
 
 @dataclass
+class Outcome:
+    """The result of installing one Software during a bootstrap run."""
+    name: str
+    status: str  # installed | already-installed | failed | skipped | disabled
+    elapsed: float = 0.0
+    error: Optional[str] = None
+
+
+@dataclass
 class Software:
     """A software/tool to be installed, consisting of one or more Tasks."""
     name: str

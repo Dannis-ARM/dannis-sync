@@ -44,7 +44,7 @@ def run_powershell_script(script_path: Path, capture_output: Optional[bool] = No
         ScriptRunnerError: If the script execution fails
     """
     if not script_path.exists():
-        error_msg = f"⚠️ PowerShell script not found: {script_path}"
+        error_msg = f"⚠ PowerShell script not found: {script_path}"
         logger.warning(error_msg)
         raise ScriptNotFoundError(error_msg)
 
@@ -63,7 +63,7 @@ def run_powershell_script(script_path: Path, capture_output: Optional[bool] = No
         )
         return result.stdout if capture_output else None
     except subprocess.CalledProcessError as e:
-        error_msg = f"❌ PowerShell script failed: {script_path.name}"
+        error_msg = f"✗ PowerShell script failed: {script_path.name}"
         logger.error(error_msg)
         if e.stdout:
             logger.error(f"   Output: {e.stdout}")
@@ -87,7 +87,7 @@ def run_batch_script(script_path: Path, capture_output: Optional[bool] = None) -
         ScriptRunnerError: If the script execution fails
     """
     if not script_path.exists():
-        error_msg = f"⚠️ Batch script not found: {script_path}"
+        error_msg = f"⚠ Batch script not found: {script_path}"
         logger.warning(error_msg)
         raise ScriptNotFoundError(error_msg)
 
@@ -106,7 +106,7 @@ def run_batch_script(script_path: Path, capture_output: Optional[bool] = None) -
         )
         return result.stdout if capture_output else None
     except subprocess.CalledProcessError as e:
-        error_msg = f"❌ Batch script failed: {script_path.name}"
+        error_msg = f"✗ Batch script failed: {script_path.name}"
         logger.error(error_msg)
         raise ScriptRunnerError(error_msg) from e
 
@@ -138,7 +138,7 @@ def run_command(command: list[str], capture_output: Optional[bool] = None) -> Op
         )
         return result.stdout if capture_output else None
     except subprocess.CalledProcessError as e:
-        error_msg = f"❌ Command failed: {' '.join(command)}"
+        error_msg = f"✗ Command failed: {' '.join(command)}"
         logger.error(error_msg)
         if e.stdout:
             logger.error(f"   Output: {e.stdout}")

@@ -25,7 +25,7 @@ def check_command(cmd: str) -> Callable[[], bool]:
     def _check() -> bool:
         found = shutil.which(cmd) is not None
         if found:
-            logger.debug(f"✅ Command found: {cmd}")
+            logger.debug(f"✓ Command found: {cmd}")
         return found
     return _check
 
@@ -55,11 +55,11 @@ def check_scoop(package: str) -> Callable[[], bool]:
             # If the package is in the output, it's installed
             found = package.lower() in result.stdout.lower()
             if found:
-                logger.debug(f"✅ Scoop package found: {package}")
+                logger.debug(f"✓ Scoop package found: {package}")
             return found
         except (subprocess.TimeoutExpired, subprocess.SubprocessError):
             # If anything fails, fall back to installing
-            logger.debug(f"⚠️ Scoop check failed for {package}, will run installation")
+            logger.debug(f"⚠ Scoop check failed for {package}, will run installation")
             return False
     return _check
 
@@ -82,16 +82,16 @@ def ensure_scoop_bucket(bucket: str) -> Callable[[], None]:
                 timeout=10,
             )
             if bucket in result.stdout:
-                logger.debug(f"✅ Scoop bucket already present: {bucket}")
+                logger.debug(f"✓ Scoop bucket already present: {bucket}")
                 return
-            logger.info(f"➕ Adding scoop bucket: {bucket}")
+            logger.info(f"+ Adding scoop bucket: {bucket}")
             subprocess.run(
                 ["cmd.exe", "/c", "scoop", "bucket", "add", bucket],
                 check=True,
                 timeout=120,
             )
         except subprocess.SubprocessError as e:
-            logger.error(f"❌ Failed to ensure scoop bucket {bucket}: {e}")
+            logger.error(f"✗ Failed to ensure scoop bucket {bucket}: {e}")
     return _ensure
 
 
@@ -114,7 +114,7 @@ def run_pre_check(check) -> bool:
         try:
             return check()
         except Exception as e:
-            logger.debug(f"⚠️ Pre-check callable failed: {e}, will run installation")
+            logger.debug(f"⚠ Pre-check callable failed: {e}, will run installation")
             return False
 
     if isinstance(check, str):
@@ -128,7 +128,7 @@ def run_pre_check(check) -> bool:
             # Exit code 0 = already installed
             return result.returncode == 0
         except (subprocess.TimeoutExpired, subprocess.SubprocessError) as e:
-            logger.debug(f"⚠️ Pre-check command failed: {e}, will run installation")
+            logger.debug(f"⚠ Pre-check command failed: {e}, will run installation")
             return False
 
     # Unknown type, don't skip

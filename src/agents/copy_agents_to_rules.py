@@ -2,9 +2,12 @@
 Copy AGENTS.md to Documents\Cline\Rules directory.
 """
 
+import logging
 import os
 import shutil
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 
 def agent_sync():
@@ -17,7 +20,7 @@ def agent_sync():
 
     # Check if source file exists
     if not source_file.exists():
-        print(f"Error: Source file not found: {source_file}")
+        logger.error("Source file not found: %s", source_file)
         return False
 
     # Create destination directories if they don't exist
@@ -26,9 +29,9 @@ def agent_sync():
 
     # Copy the files
     shutil.copy2(source_file, dest_file)
-    print(f"Successfully copied {source_file} to {dest_file}")
+    logger.info("Copied %s to %s", source_file, dest_file)
     shutil.copy2(source_file, claude_file)
-    print(f"Successfully copied {source_file} to {claude_file}")
+    logger.info("Copied %s to %s", source_file, claude_file)
     return True
 
 
