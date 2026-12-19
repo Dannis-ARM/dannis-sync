@@ -16,6 +16,10 @@ def _fail():
     raise ScriptRunnerError("boom")
 
 
+def _fail_runtime():
+    raise RuntimeError("unexpected")
+
+
 def _software(name, *deps, action=None):
     s = Software(name=name)
     for d in deps:
@@ -34,6 +38,16 @@ def test_run_returns_installed_for_success():
 
 def test_run_marks_failed_and_continues():
     java = _software("Java", action=_fail)
+    pwsh = _software("PowerShell")
+
+    outcomes = BootstrapOrchestrator([java, pwsh]).run()
+
+    by_name = {o.name: o.status for o in outcomes}
+    assert by_name == {"Java": "failed", "PowerShell": "installed"}
+
+
+def test_run_fail_soft_on_any_exception():
+    java = _software("Java", action=_fail_runtime)
     pwsh = _software("PowerShell")
 
     outcomes = BootstrapOrchestrator([java, pwsh]).run()

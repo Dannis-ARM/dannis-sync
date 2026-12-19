@@ -1,17 +1,13 @@
 """
 Bootstrap orchestrator - manages the entire installation flow.
 """
-import logging
 import time
-from pathlib import Path
 from typing import Callable, List, Optional, Set
 
 from .models import Outcome, Software, Task
-from .runner import run_script, run_command, ScriptRunnerError
+from .runner import run_script, run_command
 from .registry import register_software
 from .precheck import run_pre_check
-
-logger = logging.getLogger(__name__)
 
 EventCallback = Callable[[str, dict], None]
 
@@ -46,7 +42,7 @@ class BootstrapOrchestrator:
             return task.name
         return task.script_path.name
 
-    def _run_task(self, task: Task, software_name: str) -> None:
+    def _run_task(self, task: Task) -> None:
         """Run a single Task, emitting its duration and success/failure."""
         label = self._task_label(task)
         start = time.perf_counter()
@@ -57,12 +53,12 @@ class BootstrapOrchestrator:
                 task.action()
             else:
                 run_script(task.script_path)
-        except ScriptRunnerError:
+        except Exception:
             elapsed = time.perf_counter() - start
-            self._emit("task_failed", software=software_name, label=label, elapsed=elapsed)
+            self._emit("task_failed", label=label, elapsed=elapsed)
             raise
         elapsed = time.perf_counter() - start
-        self._emit("task_done", software=software_name, label=label, elapsed=elapsed)
+        self._emit("task_done", label=label, elapsed=elapsed)
 
     def _install_software(self, software: Software) -> Outcome:
         """Install a single Software by running all its Tasks."""
@@ -80,15 +76,14 @@ class BootstrapOrchestrator:
 
         try:
             for task in software.tasks:
-                self._run_task(task, software.name)
-        except ScriptRunnerError as e:
+                self._run_task(task)
+        except Exception as e:
             elapsed = time.perf_counter() - start
             self._emit("software_failed", name=software.name, elapsed=elapsed, error=str(e))
             return Outcome(software.name, "failed", elapsed, error=str(e))
 
         elapsed = time.perf_counter() - start
         self.installed.add(software.name)
-        self._emit("software_installed", name=software.name, elapsed=elapsed)
         return Outcome(software.name, "installed", elapsed)
 
     def run(self) -> List[Outcome]:

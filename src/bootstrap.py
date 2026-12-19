@@ -18,7 +18,6 @@ from pathlib import Path
 
 from rich.console import Console
 from rich.logging import RichHandler
-from rich.rule import Rule
 from rich.table import Table
 
 # Windows defaults to the active code page (often GBK); rich's glyphs (✓ ✗ ⚠)
@@ -79,7 +78,9 @@ def _make_event_handler():
         elif event == "software_disabled":
             console.print(f"  [dim]- disabled[/dim]")
         elif event == "software_skipped":
+            index, total = data["index"], data["total"]
             missing = ", ".join(data["missing"])
+            console.print(f"[bold cyan][{index}/{total}][/bold cyan] [bold]{data['name']}[/bold]")
             console.print(f"  [yellow]⚠ skipped (missing: {missing})[/yellow]")
     return on_event
 
