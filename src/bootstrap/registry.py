@@ -150,12 +150,12 @@ def register_software() -> list[Software]:
     # managed per-project via `skills-lock.json`, NOT installed by bootstrap.
     # The `skills` CLI itself is fetched on-demand via `npx skills@<version>`.
 
-    claude_statusline = Software(
-        name="Claude Statusline",
-        description="Claude Statusline (token usage, model selection)",
+    claude_cfgs = Software(
+        name="Claude Configs",
+        description="Claude Code configs (statusline, notification hooks)",
     ).depends_on(claude_cli, jq).add_task(Task(
-        name="Claude Statusline",
-        script_path=src_dir / "agents" / "claude" / "install-cc-statusline.ps1",
+        name="Install Claude configs",
+        script_path=src_dir / "agents" / "claude" / "install-cc-cfgs.ps1",
     ))
 
     # ------------------------------
@@ -178,7 +178,7 @@ def register_software() -> list[Software]:
         jq,
         # Agents
         claude_cli,
-        claude_statusline,
+        claude_cfgs,
     ]
 
     return INSTALL_ORDER
