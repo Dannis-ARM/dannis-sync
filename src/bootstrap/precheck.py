@@ -30,6 +30,36 @@ def check_command(cmd: str) -> Callable[[], bool]:
     return _check
 
 
+def check_command_version(cmd: str, version: str) -> Callable[[], bool]:
+    """Check if a command exists and reports the pinned version.
+
+    Args:
+        cmd: Command name (e.g., "skills")
+        version: Pinned version string expected in `cmd --version` output
+
+    Returns:
+        Callable that returns True if command exists with matching version
+    """
+    def _check() -> bool:
+        if shutil.which(cmd) is None:
+            return False
+        try:
+            result = subprocess.run(
+                ["cmd.exe", "/c", cmd, "--version"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        except (subprocess.TimeoutExpired, subprocess.SubprocessError, OSError):
+            logger.debug("⚠ Version check failed for %s", cmd)
+            return False
+        found = result.returncode == 0 and version in result.stdout
+        if found:
+            logger.debug("✓ %s %s found", cmd, version)
+        return found
+    return _check
+
+
 def check_scoop(package: str) -> Callable[[], bool]:
     """Check if a scoop package is installed.
 

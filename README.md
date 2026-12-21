@@ -28,18 +28,17 @@ Common Scoop apps (GitHub CLI, Windows Terminal, jq) are declared as a manifest 
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
 - AGENTS.md documentation ([src/agents/AGENTS.md](src/agents/AGENTS.md))
 
-Claude Code skills (tdd, handoff, etc.) are **project-scoped** assets. Install them per-project via the `skills` CLI and commit the generated `skills-lock.json`, rather than baking them into bootstrap:
+Claude Code skills (tdd, handoff, etc.) are **project-scoped** assets. Bootstrap installs the `skills` CLI globally (version pinned in [src/versions.json](src/versions.json) under `"skills"`). Add skills per-project and commit the generated `skills-lock.json`:
 
 ```powershell
-# One-time: install the skills CLI globally (version pinned in src/versions.json → "skills")
-npm install -g skills@1.11.0
-
 # In a project, add skills and lock them (writes .claude/skills + skills-lock.json)
 skills add https://github.com/mattpocock/skills --skill tdd handoff diagnose -p -a claude-code -y
 
 # On another machine / fresh clone, restore from the lock file
 skills install
 ```
+
+Manual CLI install (if not running bootstrap): `npm install -g skills@1.11.0`
 
 ### 🛠️ Utilities
 - **Proxy Toggle** - Clash proxy switch scripts ([src/utils/setproxy/](src/utils/setproxy/))

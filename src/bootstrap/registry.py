@@ -3,15 +3,25 @@ Registry of all Software available for installation.
 
 This is where you add new Software!
 """
+import json
 import os
 from pathlib import Path
 from .models import Software, Task
-from .precheck import check_command, check_scoop, ensure_scoop_bucket
+from .precheck import check_command, check_command_version, check_scoop, ensure_scoop_bucket
 
 
 def get_project_root() -> Path:
     """Get the project root directory."""
     return Path(__file__).parent.parent.parent.resolve()
+
+
+def _load_pinned_version(src_dir: Path, key: str) -> str | None:
+    """Read a pinned version from src/versions.json, returning None on failure."""
+    try:
+        with open(src_dir / "versions.json", encoding="utf-8") as f:
+            return json.load(f).get(key)
+    except (OSError, json.JSONDecodeError):
+        return None
 
 
 def register_software() -> list[Software]:
@@ -146,9 +156,22 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "claude" / "install-cc.ps1",
     ))
 
-    # NOTE: Claude Code skills (tdd, handoff, etc.) are project-scoped assets
-    # managed per-project via `skills-lock.json`, NOT installed by bootstrap.
-    # The `skills` CLI itself is fetched on-demand via `npx skills@<version>`.
+    # Claude Code skills themselves (tdd, handoff, etc.) are project-scoped
+    # assets managed per-project via `skills-lock.json`, NOT installed by
+    # bootstrap. Only the `skills` CLI itself is installed globally.
+    skills_version = _load_pinned_version(src_dir, "skills")
+    skills_cli = Software(
+        name="Skills CLI",
+        description="Agent skills CLI (skills add/install)",
+        pre_check=(
+            check_command_version("skills", skills_version)
+            if skills_version
+            else check_command("skills")
+        ),
+    ).depends_on(node_pnpm).add_task(Task(
+        name="Install Skills CLI",
+        script_path=src_dir / "agents" / "skills" / "install-skills.ps1",
+    ))
 
     claude_cfgs = Software(
         name="Claude Configs",
@@ -178,6 +201,7 @@ def register_software() -> list[Software]:
         jq,
         # Agents
         claude_cli,
+        skills_cli,
         claude_cfgs,
     ]
 
