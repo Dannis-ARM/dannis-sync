@@ -26,6 +26,7 @@ Common Scoop apps (GitHub CLI, Windows Terminal, jq) are declared as a manifest 
 
 ### 🤖 Agent & Skill Setup
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
+- OpenCode Desktop, CLI (version pinned in [src/versions.json](src/versions.json) under `"opencode-cli"`), and the `opencode-websearch` plugin ([src/agents/opencode/](src/agents/opencode/))
 - AGENTS.md documentation ([src/agents/AGENTS.md](src/agents/AGENTS.md))
 
 Claude Code skills (tdd, handoff, etc.) are **project-scoped** assets. Bootstrap installs the `skills` CLI globally (version pinned in [src/versions.json](src/versions.json) under `"skills"`). Add skills per-project and commit the generated `skills-lock.json`:

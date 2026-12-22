@@ -4,9 +4,11 @@ Pre-check helper functions for Software installation.
 These helpers provide common pre-check patterns that run entirely in Python,
 avoiding expensive PowerShell process startup.
 """
+import os
 import shutil
 import subprocess
 import logging
+from pathlib import Path
 from typing import Callable
 
 
@@ -26,6 +28,26 @@ def check_command(cmd: str) -> Callable[[], bool]:
         found = shutil.which(cmd) is not None
         if found:
             logger.debug(f"✓ Command found: {cmd}")
+        return found
+    return _check
+
+
+def check_file(path: str) -> Callable[[], bool]:
+    """Check if a file exists at the given path.
+
+    Environment variables (e.g. %LOCALAPPDATA%) are expanded before checking.
+
+    Args:
+        path: File path to check, may contain environment variables
+
+    Returns:
+        Callable that returns True if the file exists
+    """
+    def _check() -> bool:
+        resolved = Path(os.path.expandvars(path)).expanduser()
+        found = resolved.is_file()
+        if found:
+            logger.debug(f"✓ File found: {resolved}")
         return found
     return _check
 

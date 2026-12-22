@@ -3,6 +3,7 @@
   "cc-switch": "4.0.40",
   "pwsh": "7.6.1",
   "skills": "1.11.0",
+  "opencode-cli": "2.6.6",
   "scoop_apps": ["gh", "windows-terminal", "jq"],
   "proxy_ports": [7890]
 }

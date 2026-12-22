@@ -252,7 +252,6 @@
 
     // AI/Agents integration
     { "before": [ "<leader>", "a", "i" ], "commands": [ "cline.addToChat" ] }
-    // { "before": [ "<leader>", "a", "i" ], "commands": [ "workbench.action.focusSideBar" ] }
   ],
 
   // Visual mode keybindings

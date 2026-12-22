@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 from .models import Software, Task
-from .precheck import check_command, check_command_version, check_scoop, ensure_scoop_bucket
+from .precheck import check_command, check_command_version, check_file, check_scoop, ensure_scoop_bucket
 
 
 def get_project_root() -> Path:
@@ -181,6 +181,37 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "claude" / "install-cc-cfgs.ps1",
     ))
 
+    opencode_desktop = Software(
+        name="OpenCode Desktop",
+        description="OpenCode desktop app",
+        pre_check=check_file(r"%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-desktop.exe"),
+    ).add_task(Task(
+        name="Install OpenCode Desktop",
+        script_path=src_dir / "agents" / "opencode" / "install-opencode-desktop.ps1",
+    ))
+
+    opencode_cli_version = _load_pinned_version(src_dir, "opencode-cli")
+    opencode_cli = Software(
+        name="OpenCode CLI",
+        description="OpenCode command-line interface",
+        pre_check=(
+            check_command_version("opencode", opencode_cli_version)
+            if opencode_cli_version
+            else check_command("opencode")
+        ),
+    ).depends_on(node_bun).add_task(Task(
+        name="Install OpenCode CLI",
+        script_path=src_dir / "agents" / "opencode" / "install-opencode-cli.ps1",
+    ))
+
+    opencode_plugin = Software(
+        name="OpenCode Websearch Plugin",
+        description="opencode-websearch plugin for OpenCode",
+    ).depends_on(opencode_cli).add_task(Task(
+        name="Add opencode-websearch plugin",
+        script_path=src_dir / "agents" / "opencode" / "install-opencode-plugin.ps1",
+    ))
+
     # ------------------------------
     # Installation Order
     # (Add your new Software here!)
@@ -203,6 +234,9 @@ def register_software() -> list[Software]:
         claude_cli,
         skills_cli,
         claude_cfgs,
+        opencode_desktop,
+        opencode_cli,
+        opencode_plugin,
     ]
 
     return INSTALL_ORDER
