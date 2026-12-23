@@ -1,0 +1,292 @@
+"""
+Registry of all Software available for installation.
+
+This is where you add new Software!
+"""
+import json
+import os
+from pathlib import Path
+from .models import Software, Task
+from .precheck import (
+    check_command,
+    check_command_version,
+    check_file,
+    check_scoop,
+    check_uninstall_app_version,
+    ensure_scoop_bucket,
+)
+
+
+def get_project_root() -> Path:
+    """Get the project root directory."""
+    return Path(__file__).parent.parent.parent.resolve()
+
+
+def _load_pinned_version(src_dir: Path, key: str) -> str | None:
+    """Read a pinned version from src/versions.json, returning None on failure."""
+    try:
+        with open(src_dir / "versions.json", encoding="utf-8") as f:
+            return json.load(f).get(key)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def register_software() -> list[Software]:
+    """
+    Register all Software and their installation Tasks.
+
+    TO ADD NEW SOFTWARE:
+    1. Create your script(s) in the appropriate directory (sdk/, tools/, agents/)
+    2. Add a new Software instance below
+    3. Add it to the INSTALL_ORDER list
+
+    Returns:
+        List of all registered Software
+    """
+    project_root = get_project_root()
+    src_dir = project_root / "src"
+
+    # ------------------------------
+    # Core Dependencies (install first)
+    # ------------------------------
+
+    scoop = Software(
+        name="Scoop",
+        description="Windows command-line package manager",
+        pre_check=check_command("scoop"),
+    ).add_task(Task(
+        name="Install Scoop",
+        script_path=src_dir / "install-scoop.ps1",
+    ))
+
+    scoop_proxy = Software(
+        name="Scoop Proxy",
+        description="Persist detected proxy into scoop config",
+    ).depends_on(scoop).add_task(Task(
+        name="Configure Scoop proxy",
+        command=["scoop", "config", "proxy", os.environ.get("SCOOP_PROXY", "")],
+    ))
+
+    # ------------------------------
+    # SDKs
+    # ------------------------------
+
+    java = Software(
+        name="Java",
+        description="Java Development Kit",
+        pre_check=check_command("java"),
+    ).add_task(Task(
+        name="Install Java",
+        script_path=src_dir / "sdk" / "java" / "install-java.ps1",
+    ))
+
+    python_uv = Software(
+        name="Python (uv)",
+        description="Python with uv package manager",
+        pre_check=check_command("uv"),
+    ).add_task(Task(
+        name="Install uv",
+        script_path=src_dir / "sdk" / "python" / "install-uv.bat",
+    ))
+
+    node_pnpm = Software(
+        name="Node.js (pnpm)",
+        description="Node.js with pnpm package manager",
+        pre_check=check_command("pnpm"),
+    ).add_task(Task(
+        name="Install pnpm",
+        script_path=src_dir / "sdk" / "node" / "install-pnpm.ps1",
+    ))
+
+    node_bun = Software(
+        name="Node.js (bun)",
+        description="Node.js with Bun runtime",
+        pre_check=check_command("bun"),
+    ).add_task(Task(
+        name="Install Bun",
+        script_path=src_dir / "sdk" / "node" / "install-bun.ps1",
+    ))
+
+    # ------------------------------
+    # Tools
+    # ------------------------------
+
+    powershell = Software(
+        name="PowerShell",
+        description="Latest PowerShell",
+        pre_check=check_scoop("pwsh"),
+    ).add_task(Task(
+        name="Install PowerShell",
+        script_path=src_dir / "tools" / "pwsh" / "install-pwsh.ps1",
+    ))
+
+    github_cli = Software(
+        name="GitHub CLI",
+        description="GitHub command-line tool",
+        pre_check=check_scoop("gh"),
+    ).add_task(Task(
+        name="Install GitHub CLI",
+        command=["scoop", "install", "gh"],
+    ))
+
+    windows_terminal = Software(
+        name="Windows Terminal",
+        description="Modern Windows terminal",
+        pre_check=check_scoop("windows-terminal"),
+    ).add_task(Task(
+        name="Ensure extras bucket",
+        action=ensure_scoop_bucket("extras"),
+    )).add_task(Task(
+        name="Install Windows Terminal",
+        command=["scoop", "install", "windows-terminal"],
+    ))
+
+    jq = Software(
+        name="jq",
+        description="Lightweight and flexible command-line JSON processor",
+        pre_check=check_command("jq"),
+    ).add_task(Task(
+        name="Install jq",
+        command=["scoop", "install", "jq"],
+    ))
+
+    clash_verge_version = _load_pinned_version(src_dir, "clash-verge")
+    clash_verge = Software(
+        name="Clash Verge",
+        description="Clash Verge Rev proxy client",
+        pre_check=(
+            check_uninstall_app_version("Clash Verge", clash_verge_version)
+            if clash_verge_version
+            else check_file(r"%ProgramFiles%\Clash Verge\clash-verge.exe")
+        ),
+    ).add_task(Task(
+        name="Install Clash Verge",
+        script_path=src_dir / "tools" / "clash-verge" / "install-clash-verge.ps1",
+    ))
+
+    clash_verge_config = Software(
+        name="Clash Verge Config",
+        description="Set Clash Verge mixed port to 7890 and enable auto-launch",
+    ).depends_on(clash_verge).add_task(Task(
+        name="Configure Clash Verge port",
+        script_path=src_dir / "tools" / "clash-verge" / "configure-clash-verge.ps1",
+    ))
+
+    # ------------------------------
+    # Agents
+    # ------------------------------
+
+    claude_cli = Software(
+        name="Claude CLI",
+        description="Anthropic Claude Code CLI + CC Switch",
+        pre_check=check_command("claude"),
+    ).add_task(Task(
+        name="Install Claude CLI",
+        script_path=src_dir / "agents" / "claude" / "install-cc.ps1",
+    ))
+
+    # Claude Code skills themselves (tdd, handoff, etc.) are project-scoped
+    # assets managed per-project via `skills-lock.json`, NOT installed by
+    # bootstrap. Only the `skills` CLI itself is installed globally.
+    skills_version = _load_pinned_version(src_dir, "skills")
+    skills_cli = Software(
+        name="Skills CLI",
+        description="Agent skills CLI (skills add/install)",
+        pre_check=(
+            check_command_version("skills", skills_version)
+            if skills_version
+            else check_command("skills")
+        ),
+    ).depends_on(node_pnpm).add_task(Task(
+        name="Install Skills CLI",
+        script_path=src_dir / "agents" / "skills" / "install-skills.ps1",
+    ))
+
+    claude_cfgs = Software(
+        name="Claude Configs",
+        description="Claude Code configs (statusline, notification hooks)",
+    ).depends_on(claude_cli, jq).add_task(Task(
+        name="Install Claude configs",
+        script_path=src_dir / "agents" / "claude" / "install-cc-cfgs.ps1",
+    ))
+
+    opencode_desktop = Software(
+        name="OpenCode Desktop",
+        description="OpenCode desktop app",
+        pre_check=check_file(r"%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-desktop.exe"),
+    ).add_task(Task(
+        name="Install OpenCode Desktop",
+        script_path=src_dir / "agents" / "opencode" / "install-opencode-desktop.ps1",
+    ))
+
+    opencode_cli_version = _load_pinned_version(src_dir, "opencode-cli")
+    opencode_cli = Software(
+        name="OpenCode CLI",
+        description="OpenCode command-line interface",
+        pre_check=(
+            check_command_version("opencode", opencode_cli_version)
+            if opencode_cli_version
+            else check_command("opencode")
+        ),
+    ).depends_on(node_bun).add_task(Task(
+        name="Install OpenCode CLI",
+        script_path=src_dir / "agents" / "opencode" / "install-opencode-cli.ps1",
+    ))
+
+    opencode_proxy = Software(
+        name="OpenCode Proxy",
+        description="Proxy environment for the OpenCode background service",
+    ).depends_on(opencode_cli).add_task(Task(
+        name="Configure OpenCode proxy",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-proxy.ps1",
+    ))
+
+    opencode_autostart = Software(
+        name="OpenCode Autostart",
+        description="Start the OpenCode background service at Windows logon",
+    ).depends_on(opencode_cli).add_task(Task(
+        name="Configure OpenCode service autostart",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-autostart.ps1",
+    ))
+
+    opencode_plugin = Software(
+        name="OpenCode Websearch Plugin",
+        description="opencode-websearch plugin for OpenCode",
+    ).depends_on(opencode_cli).add_task(Task(
+        name="Add opencode-websearch plugin",
+        script_path=src_dir / "agents" / "opencode" / "install-opencode-plugin.ps1",
+    ))
+
+    # ------------------------------
+    # Installation Order
+    # (Add your new Software here!)
+    # ------------------------------
+
+    INSTALL_ORDER = [
+        scoop,
+        scoop_proxy,
+        # SDKs
+        java,
+        python_uv,
+        node_pnpm,
+        node_bun,
+        # Tools
+        powershell,
+        github_cli,
+        windows_terminal,
+        jq,
+        clash_verge,
+        clash_verge_config,
+        # Agents
+        claude_cli,
+        skills_cli,
+        claude_cfgs,
+        opencode_desktop,
+        opencode_cli,
+        opencode_proxy,
+        opencode_autostart,
+        opencode_plugin,
+    ]
+
+    return INSTALL_ORDER
+

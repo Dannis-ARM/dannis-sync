@@ -1,0 +1,10 @@
+{
+  "_comment": "需要固定版本的软件清单。未列出的软件走 scoop/官方脚本 latest。",
+  "cc-switch": "4.0.40",
+  "pwsh": "7.6.1",
+  "skills": "1.11.0",
+  "opencode-cli": "2.6.6",
+  "clash-verge": "2.6.0",
+  "scoop_apps": ["gh", "windows-terminal", "jq"],
+  "proxy_ports": [7890]
+}
