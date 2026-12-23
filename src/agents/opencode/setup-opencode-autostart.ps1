@@ -1,0 +1,41 @@
+<#
+.SYNOPSIS
+Registers the OpenCode background service to start at Windows logon.
+
+.DESCRIPTION
+Creates a Startup folder shortcut that runs `opencode service start` minimized.
+Idempotent: an existing shortcut with the same target and arguments is kept.
+#>
+$ErrorActionPreference = "Stop"
+
+# Fall back to the default bun shim path; PATH may be stale in the same bootstrap run
+$opencode = (Get-Command "opencode" -ErrorAction SilentlyContinue).Source
+if (-not $opencode) { $opencode = Join-Path $env:USERPROFILE ".bun\bin\opencode.exe" }
+if (-not (Test-Path $opencode)) {
+    Write-Error "opencode not found; cannot register autostart"
+    exit 1
+}
+
+$startupDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup"
+$shortcutPath = Join-Path $startupDir "OpenCode Service.lnk"
+$arguments = "service start"
+
+$shell = New-Object -ComObject WScript.Shell
+if (Test-Path $shortcutPath) {
+    $existing = $shell.CreateShortcut($shortcutPath)
+    if ($existing.TargetPath -eq $opencode -and $existing.Arguments -eq $arguments) {
+        Write-Host "OpenCode service autostart already configured: $shortcutPath"
+        exit 0
+    }
+}
+
+New-Item -ItemType Directory -Force -Path $startupDir | Out-Null
+$shortcut = $shell.CreateShortcut($shortcutPath)
+$shortcut.TargetPath = $opencode
+$shortcut.Arguments = $arguments
+$shortcut.WorkingDirectory = Split-Path -Parent $opencode
+$shortcut.WindowStyle = 7
+$shortcut.Description = "Start the OpenCode background service at logon"
+$shortcut.Save()
+
+Write-Host "Configured OpenCode service autostart: $shortcutPath"

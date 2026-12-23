@@ -233,6 +233,22 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "opencode" / "install-opencode-cli.ps1",
     ))
 
+    opencode_proxy = Software(
+        name="OpenCode Proxy",
+        description="Proxy environment for the OpenCode background service",
+    ).depends_on(opencode_cli).add_task(Task(
+        name="Configure OpenCode proxy",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-proxy.ps1",
+    ))
+
+    opencode_autostart = Software(
+        name="OpenCode Autostart",
+        description="Start the OpenCode background service at Windows logon",
+    ).depends_on(opencode_cli).add_task(Task(
+        name="Configure OpenCode service autostart",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-autostart.ps1",
+    ))
+
     opencode_plugin = Software(
         name="OpenCode Websearch Plugin",
         description="opencode-websearch plugin for OpenCode",
@@ -267,6 +283,8 @@ def register_software() -> list[Software]:
         claude_cfgs,
         opencode_desktop,
         opencode_cli,
+        opencode_proxy,
+        opencode_autostart,
         opencode_plugin,
     ]
 

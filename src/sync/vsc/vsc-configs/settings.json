@@ -480,4 +480,5 @@
     "**/.forgejo/workflows/*.yaml"
   ],
   "update.mode": "manual",
+  "claudeCode.hideOnboarding": true,
 }
