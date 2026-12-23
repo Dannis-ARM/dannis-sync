@@ -7,7 +7,14 @@ import json
 import os
 from pathlib import Path
 from .models import Software, Task
-from .precheck import check_command, check_command_version, check_file, check_scoop, ensure_scoop_bucket
+from .precheck import (
+    check_command,
+    check_command_version,
+    check_file,
+    check_scoop,
+    check_uninstall_app_version,
+    ensure_scoop_bucket,
+)
 
 
 def get_project_root() -> Path:
@@ -143,6 +150,20 @@ def register_software() -> list[Software]:
         command=["scoop", "install", "jq"],
     ))
 
+    clash_verge_version = _load_pinned_version(src_dir, "clash-verge")
+    clash_verge = Software(
+        name="Clash Verge",
+        description="Clash Verge Rev proxy client",
+        pre_check=(
+            check_uninstall_app_version("Clash Verge", clash_verge_version)
+            if clash_verge_version
+            else check_file(r"%ProgramFiles%\Clash Verge\clash-verge.exe")
+        ),
+    ).add_task(Task(
+        name="Install Clash Verge",
+        script_path=src_dir / "tools" / "clash-verge" / "install-clash-verge.ps1",
+    ))
+
     # ------------------------------
     # Agents
     # ------------------------------
@@ -230,6 +251,7 @@ def register_software() -> list[Software]:
         github_cli,
         windows_terminal,
         jq,
+        clash_verge,
         # Agents
         claude_cli,
         skills_cli,

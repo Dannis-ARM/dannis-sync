@@ -82,8 +82,63 @@ def check_command_version(cmd: str, version: str) -> Callable[[], bool]:
     return _check
 
 
+def check_uninstall_app_version(display_name: str, version: str) -> Callable[[], bool]:
+    """Check whether a Windows app is registered in Add/Remove Programs at a given version.
+
+    Scans HKCU/HKLM uninstall keys for ``DisplayName`` matching ``display_name`` with
+    ``DisplayVersion`` starting with ``version`` (handles suffixes like ``+autobuild``).
+
+    Args:
+        display_name: Uninstall registry DisplayName (e.g. "Clash Verge")
+        version: Pinned version prefix to match (e.g. "2.6.0")
+
+    Returns:
+        Callable that returns True if the matching app version is installed
+    """
+    def _check() -> bool:
+        if os.name != "nt":
+            return False
+        try:
+            import winreg
+        except ImportError:
+            return False
+
+        locations = [
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
+            (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"),
+            (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+        ]
+        for root, base in locations:
+            try:
+                with winreg.OpenKey(root, base) as key:
+                    index = 0
+                    while True:
+                        try:
+                            sub = winreg.EnumKey(key, index)
+                            index += 1
+                        except OSError:
+                            break
+                        try:
+                            with winreg.OpenKey(key, sub) as sub_key:
+                                name, _ = winreg.QueryValueEx(sub_key, "DisplayName")
+                                ver, _ = winreg.QueryValueEx(sub_key, "DisplayVersion")
+                                if name == display_name and str(ver).startswith(version):
+                                    logger.debug(f"✓ {display_name} {version} found")
+                                    return True
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+        return False
+    return _check
+
+
 def check_scoop(package: str) -> Callable[[], bool]:
     """Check if a scoop package is installed.
+
+    Checks the filesystem directly (``<scoop>/apps/<package>/current``) instead
+    of spawning ``scoop``: scoop is a .ps1/.cmd shim, so subprocess lookup fails
+    on Windows and the precheck would always fall back to reinstalling.
 
     Args:
         package: Scoop package name (e.g., "pwsh", "temurin21-jdk")
@@ -92,27 +147,12 @@ def check_scoop(package: str) -> Callable[[], bool]:
         Callable that returns True if package is installed
     """
     def _check() -> bool:
-        # First check if scoop itself exists
-        if shutil.which("scoop") is None:
-            return False
-
-        try:
-            # Use scoop list --name-only for faster output
-            result = subprocess.run(
-                ["scoop", "list", "--name-only", package],
-                capture_output=True,
-                text=True,
-                timeout=10
-            )
-            # If the package is in the output, it's installed
-            found = package.lower() in result.stdout.lower()
-            if found:
-                logger.debug(f"✓ Scoop package found: {package}")
-            return found
-        except (subprocess.TimeoutExpired, subprocess.SubprocessError):
-            # If anything fails, fall back to installing
-            logger.debug(f"⚠ Scoop check failed for {package}, will run installation")
-            return False
+        scoop_root = os.environ.get("SCOOP") or (Path.home() / "scoop")
+        current = Path(scoop_root) / "apps" / package / "current"
+        found = current.exists()
+        if found:
+            logger.debug(f"✓ Scoop package found: {package}")
+        return found
     return _check
 
 
