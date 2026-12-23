@@ -164,6 +164,14 @@ def register_software() -> list[Software]:
         script_path=src_dir / "tools" / "clash-verge" / "install-clash-verge.ps1",
     ))
 
+    clash_verge_config = Software(
+        name="Clash Verge Config",
+        description="Set Clash Verge mixed port to 7890 and enable auto-launch",
+    ).depends_on(clash_verge).add_task(Task(
+        name="Configure Clash Verge port",
+        script_path=src_dir / "tools" / "clash-verge" / "configure-clash-verge.ps1",
+    ))
+
     # ------------------------------
     # Agents
     # ------------------------------
@@ -252,6 +260,7 @@ def register_software() -> list[Software]:
         windows_terminal,
         jq,
         clash_verge,
+        clash_verge_config,
         # Agents
         claude_cli,
         skills_cli,
