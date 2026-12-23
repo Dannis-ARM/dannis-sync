@@ -54,7 +54,7 @@ def run_powershell_script(script_path: Path, capture_output: Optional[bool] = No
 
     try:
         result = subprocess.run(
-            [get_pwsh_path(), "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
+            [get_pwsh_path(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path)],
             check=True,
             capture_output=capture_output,
             text=True,
