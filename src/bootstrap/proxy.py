@@ -7,13 +7,16 @@ os.environ so all child processes (PowerShell, cmd, scoop, etc.) inherit it.
 import logging
 import os
 import socket
-import sys
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_PORTS = [7890]
 _NO_PROXY = "localhost,127.0.0.1,::1"
+
+
+class ProxyNotFoundError(Exception):
+    """Raised when no local proxy port is reachable."""
 
 
 def _port_open(port: int, timeout: float = 0.3) -> bool:
@@ -33,16 +36,8 @@ def detect_proxy(ports: Optional[list[int]] = None) -> Optional[str]:
     return None
 
 
-def inject_proxy_env(ports: Optional[list[int]] = None) -> str:
-    """Detect a local proxy, inject it into os.environ, and return its URL.
-
-    Exits the process if no proxy is reachable.
-    """
-    proxy = detect_proxy(ports)
-    if proxy is None:
-        logger.error("No local proxy reachable on ports: %s", ports or DEFAULT_PORTS)
-        sys.exit(1)
-
+def set_proxy_env(proxy: str) -> None:
+    """Inject proxy variables for `proxy` into os.environ for child processes."""
     port = proxy.rsplit(":", 1)[1]
     os.environ["HTTP_PROXY"] = proxy
     os.environ["HTTPS_PROXY"] = proxy
@@ -53,4 +48,14 @@ def inject_proxy_env(ports: Optional[list[int]] = None) -> str:
     # scoop config proxy expects host:port without the scheme
     os.environ["SCOOP_PROXY"] = f"127.0.0.1:{port}"
 
+
+def inject_proxy_env(ports: Optional[list[int]] = None) -> str:
+    """Detect a local proxy, inject it into os.environ, and return its URL.
+
+    Raises ProxyNotFoundError if no proxy is reachable.
+    """
+    proxy = detect_proxy(ports)
+    if proxy is None:
+        raise ProxyNotFoundError(f"No local proxy reachable on ports: {ports or DEFAULT_PORTS}")
+    set_proxy_env(proxy)
     return proxy

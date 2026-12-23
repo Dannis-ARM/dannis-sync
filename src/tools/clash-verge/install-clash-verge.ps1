@@ -65,7 +65,10 @@ try {
     )
     $startParams = @{ FilePath = $installer; ArgumentList = "/S"; PassThru = $true; Wait = $true }
     # The per-machine NSIS installer needs elevation; prompt UAC when not running as admin
-    if (-not $isAdmin) { $startParams.Verb = "RunAs" }
+    if (-not $isAdmin) {
+        Write-Host "Installing Clash Verge needs administrator privileges; a UAC popup will appear - click Yes to continue."
+        $startParams.Verb = "RunAs"
+    }
     $process = Start-Process @startParams
     if ($process.ExitCode -ne 0) {
         Write-Error "Clash Verge installer exited with code $($process.ExitCode)"
@@ -84,6 +87,7 @@ try {
     }
 
     Write-Host "Installed Clash Verge v$version"
+    Write-Host "Next: open Clash Verge and import your subscription link manually (Profiles -> New -> paste URL -> Import)."
 } finally {
     if (Test-Path $installer) { Remove-Item $installer -Force -ErrorAction SilentlyContinue }
 }

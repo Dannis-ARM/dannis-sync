@@ -20,7 +20,7 @@ Automated installation scripts for:
 - **Python** - uv package manager ([src/sdk/python/](src/sdk/python/))
 - **Node.js** - pnpm & bun ([src/sdk/node/](src/sdk/node/))
 - **PowerShell** - Latest PowerShell installation ([src/tools/pwsh/](src/tools/pwsh/))
-- **Clash Verge** - Clash Verge Rev proxy client, version pinned in [src/versions.json](src/versions.json) under `"clash-verge"`; bootstrap also sets its mixed port to 7890, enables auto-launch, and frees the port if occupied ([src/tools/clash-verge/](src/tools/clash-verge/))
+- **Clash Verge** - Clash Verge Rev proxy client, version pinned in [src/versions.json](src/versions.json) under `"clash-verge"`; bootstrap also sets its mixed port to 7890, enables auto-launch, and frees the port if occupied. On a fresh machine with no proxy on 7890, bootstrap installs and configures Clash Verge first (the installer needs admin rights, so a UAC popup appears) and then prompts you to import your subscription link manually before retrying detection ([src/tools/clash-verge/](src/tools/clash-verge/))
 - **Scoop** - Windows package manager ([src/install-scoop.ps1](src/install-scoop.ps1))
 
 Common Scoop apps (GitHub CLI, Windows Terminal, jq) are declared as a manifest in [src/versions.json](src/versions.json) under `scoop_apps` and installed in bulk via the bootstrap registry — no per-app wrapper scripts.
