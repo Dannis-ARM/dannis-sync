@@ -28,6 +28,7 @@ Common Scoop apps (GitHub CLI, Windows Terminal, jq) are declared as a manifest 
 ### 🤖 Agent & Skill Setup
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
 - OpenCode Desktop, CLI (version pinned in [src/versions.json](src/versions.json) under `"opencode-cli"`), the `opencode-websearch` plugin, proxy environment for the background service via `opencode service set env`, and logon autostart via a Startup folder shortcut ([src/agents/opencode/](src/agents/opencode/))
+- **Codex Desktop Proxy** — per-app proxy launcher for the ChatGPT/Codex desktop app ([src/agents/codex/](src/agents/codex/)). Launches `chatgpt-desktop.exe` with a process-scoped proxy environment and `--proxy-server`, merges `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/NO_PROXY` into `%USERPROFILE%\.codex\.env`, copies the bundled ChatGPT/Codex icon (`src/agents/codex/chatgpt.ico`), deploys Start Menu / Desktop shortcuts named `ChatGPT (Proxy)`, and registers autostart as an `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value visible in Settings > Apps > Startup, without enabling the Windows system proxy. Config lives in [src/agents/codex/config.json](src/agents/codex/config.json); bootstrap runs `install` automatically
 - AGENTS.md documentation ([src/agents/AGENTS.md](src/agents/AGENTS.md))
 
 Claude Code skills (tdd, handoff, etc.) are **project-scoped** assets. Bootstrap installs the `skills` CLI globally (version pinned in [src/versions.json](src/versions.json) under `"skills"`). Add skills per-project and commit the generated `skills-lock.json`:
@@ -91,6 +92,24 @@ uv run vsc-sync --src /path/to/source --symlink /path/to/destination
 ```powershell
 # Run the Windows bootstrap script (may require Admin privileges)
 python src/win-bootstrap.py
+```
+
+#### Codex Desktop Proxy
+```powershell
+# Deploy launcher, Start Menu / Desktop shortcuts, HKCU Run autostart, and ~/.codex/.env proxy entries (idempotent, no admin)
+powershell -ExecutionPolicy Bypass -File src/agents/codex/codex-proxy.ps1 install
+
+# Launch through the configured proxy (use -Restart to replace a running instance)
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\codex-proxy\codex-proxy.ps1" launch
+
+# Inspect config, shortcuts, running instance, connections, .env, startup task state
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\codex-proxy\codex-proxy.ps1" status
+
+# Remove shortcuts and the deployed launcher (leaves ~/.codex/.env untouched)
+powershell -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\codex-proxy\codex-proxy.ps1" uninstall
+
+# After install: disable the app's own startup task under Settings > Apps > Startup
+# (or Task Manager > Startup apps) so only "ChatGPT (Proxy)" starts it.
 ```
 
 ## Project Structure
