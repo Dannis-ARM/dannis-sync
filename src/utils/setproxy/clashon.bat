@@ -1,5 +1,5 @@
 @echo off
-:: clashon.bat - Turn on proxy using Clash
+:: clashon.bat - Turn on proxy using Clash (Current session only)
 set HTTP_PROXY=http://127.0.0.1:7890
 set HTTPS_PROXY=http://127.0.0.1:7890
 set ALL_PROXY=http://127.0.0.1:7890
@@ -24,8 +24,5 @@ set NO_PROXY_LIST=%NO_PROXY_LIST%,.xiaomi.com,.huawei.com
 set NO_PROXY=%NO_PROXY_LIST%
 set no_proxy=%NO_PROXY_LIST%
 
-if "%HTTP_PROXY%"=="" (
-    echo Proxy Status: OFF
-) else (
-    echo Proxy Status: ON -^> %HTTP_PROXY%
-)
+echo Proxy Status: ON -^> http://127.0.0.1:7890
+echo (Note: In batch mode, this affects current process only)
