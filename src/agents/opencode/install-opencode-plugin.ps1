@@ -10,10 +10,16 @@ if (-not (Test-Path $opencode)) {
 
 # `opencode plugin add` is idempotent: it reports "already configured" and exits 0 on repeat runs
 Write-Host "Adding opencode-websearch plugin..."
-& $opencode plugin add opencode-websearch
+$output = & $opencode plugin add opencode-websearch
 if ($LASTEXITCODE -ne 0) {
     Write-Error "opencode plugin add opencode-websearch failed with exit code $LASTEXITCODE"
     exit $LASTEXITCODE
 }
 
 Write-Host "opencode-websearch plugin configured"
+$output | Write-Output
+if (($output | Out-String) -match 'already configured') {
+    Write-Output 'BOOTSTRAP_STATUS=already-configured'
+} else {
+    Write-Output 'BOOTSTRAP_STATUS=configured'
+}

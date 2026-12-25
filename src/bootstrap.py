@@ -33,12 +33,21 @@ for _stream in (sys.stdout, sys.stderr):
 console = Console()
 
 STATUS_STYLE = {
-    "installed": "[green]✓ installed[/green]",
-    "already-installed": "[cyan]✓ already installed[/cyan]",
+    "installed": "[green]✓ Installed[/green]",
+    "configured": "[green]✓ Configured[/green]",
+    "already-configured": "[cyan]✓ Already configured[/cyan]",
+    "already-installed": "[cyan]✓ Already installed[/cyan]",
     "failed": "[red]✗ failed[/red]",
     "skipped": "[yellow]⚠ skipped[/yellow]",
     "disabled": "[dim]- disabled[/dim]",
 }
+
+
+def format_duration(seconds: float) -> str:
+    """Show subsecond durations in milliseconds, including nonzero tiny checks."""
+    if seconds < 1:
+        return "<1ms" if 0 < seconds < 0.001 else f"{seconds * 1000:.0f}ms"
+    return f"{seconds:.1f}s"
 
 
 def setup_logging(verbose: bool):
@@ -70,11 +79,11 @@ def _make_event_handler():
             index, total = data["index"], data["total"]
             console.print(f"[bold cyan][{index}/{total}][/bold cyan] [bold]{data['name']}[/bold]")
         elif event == "task_done":
-            console.print(f"  [green]✓[/green] {data['label']} [dim]({data['elapsed']:.1f}s)[/dim]")
+            console.print(f"  [green]✓[/green] {data['label']} {STATUS_STYLE.get(data.get('status'), '')} [dim]({format_duration(data['elapsed'])})[/dim]")
         elif event == "task_failed":
-            console.print(f"  [red]✗[/red] {data['label']} [dim]({data['elapsed']:.1f}s)[/dim]")
+            console.print(f"  [red]✗[/red] {data['label']} [dim]({format_duration(data['elapsed'])})[/dim]")
         elif event == "software_already_installed":
-            console.print(f"  [cyan]✓ already installed[/cyan] [dim]({data['elapsed']:.1f}s)[/dim]")
+            console.print(f"  {STATUS_STYLE[data.get('status', 'already-installed')]} [dim]({format_duration(data['elapsed'])})[/dim]")
         elif event == "software_failed":
             console.print(f"  [red]✗ failed[/red]")
         elif event == "software_disabled":
@@ -90,11 +99,11 @@ def _make_event_handler():
 def _render_summary(outcomes) -> None:
     """Render the final per-Software summary table."""
     table = Table(title="Bootstrap summary")
-    table.add_column("Software", style="bold")
+    table.add_column("Component", style="bold")
     table.add_column("Status")
-    table.add_column("Time", justify="right")
+    table.add_column("Duration", justify="right")
     for o in outcomes:
-        table.add_row(o.name, STATUS_STYLE.get(o.status, o.status), f"{o.elapsed:.1f}s")
+        table.add_row(o.name, STATUS_STYLE.get(o.status, o.status), format_duration(o.elapsed))
     console.print(table)
 
 

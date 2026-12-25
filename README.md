@@ -67,6 +67,8 @@ Bootstrap runs [OpenCode Skills setup](src/agents/opencode/setup-opencode-skills
 
 ## Getting Started
 
+Bootstrap reports each **Component**, its **Status**, and **Duration**. `Installed` / `Already installed` describe software installation; `Configured` / `Already configured` distinguish applied changes from checks that require no changes. Duration includes checks and process startup: values below one second use milliseconds (`420ms`, or `<1ms` for tiny nonzero checks); longer steps use seconds (`1.2s`). Configuration scripts report `BOOTSTRAP_STATUS=configured` or `BOOTSTRAP_STATUS=already-configured`; multi-task components count as unchanged only when every task explicitly reports no changes. In verbose mode, configuration output is displayed after each task completes so status collection works in both modes; installation output still streams.
+
 ### Prerequisites
 - Python 3.10+
 - Windows 10/11

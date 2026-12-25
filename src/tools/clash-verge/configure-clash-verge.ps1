@@ -83,7 +83,9 @@ if ($tasks.Count -eq 0 -and (Test-Path $exePath)) {
 }
 
 if ($changed) {
+    Write-Output 'BOOTSTRAP_STATUS=configured'
     Write-Host "Clash Verge configured: mixed port $port, auto-launch enabled"
 } else {
+    Write-Output 'BOOTSTRAP_STATUS=already-configured'
     Write-Host "Clash Verge already configured: mixed port $port, auto-launch enabled"
 }

@@ -4,7 +4,6 @@ Registry of all Software available for installation.
 This is where you add new Software!
 """
 import json
-import os
 from pathlib import Path
 from .models import Software, Task
 from .precheck import (
@@ -61,10 +60,11 @@ def register_software() -> list[Software]:
 
     scoop_proxy = Software(
         name="Scoop Proxy",
+        configuration=True,
         description="Persist detected proxy into scoop config",
     ).depends_on(scoop).add_task(Task(
         name="Configure Scoop proxy",
-        command=["scoop", "config", "proxy", os.environ.get("SCOOP_PROXY", "")],
+        script_path=src_dir / "tools" / "scoop" / "configure-scoop-proxy.ps1",
     ))
 
     # ------------------------------
@@ -166,6 +166,7 @@ def register_software() -> list[Software]:
 
     clash_verge_config = Software(
         name="Clash Verge Config",
+        configuration=True,
         description="Set Clash Verge mixed port to 7890 and enable auto-launch",
     ).depends_on(clash_verge).add_task(Task(
         name="Configure Clash Verge port",
@@ -204,6 +205,7 @@ def register_software() -> list[Software]:
 
     claude_cfgs = Software(
         name="Claude Configs",
+        configuration=True,
         description="Claude Code configs (statusline, notification hooks)",
     ).depends_on(claude_cli, jq).add_task(Task(
         name="Install Claude configs",
@@ -235,6 +237,7 @@ def register_software() -> list[Software]:
 
     opencode_proxy = Software(
         name="OpenCode Proxy",
+        configuration=True,
         description="Proxy environment for the OpenCode background service",
     ).depends_on(opencode_cli).add_task(Task(
         name="Configure OpenCode proxy",
@@ -243,6 +246,7 @@ def register_software() -> list[Software]:
 
     opencode_autostart = Software(
         name="OpenCode Autostart",
+        configuration=True,
         description="Start the OpenCode background service at Windows logon",
     ).depends_on(opencode_cli).add_task(Task(
         name="Configure OpenCode service autostart",
@@ -251,6 +255,7 @@ def register_software() -> list[Software]:
 
     opencode_plugin = Software(
         name="OpenCode Websearch Plugin",
+        configuration=True,
         description="opencode-websearch plugin for OpenCode",
     ).depends_on(opencode_cli).add_task(Task(
         name="Add opencode-websearch plugin",
@@ -259,6 +264,7 @@ def register_software() -> list[Software]:
 
     opencode_skills = Software(
         name="OpenCode Skills",
+        configuration=True,
         description="Global Matt Pocock skills for OpenCode",
     ).depends_on(opencode_cli, skills_cli).add_task(Task(
         name="Configure OpenCode skills",

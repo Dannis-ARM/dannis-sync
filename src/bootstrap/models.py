@@ -15,7 +15,7 @@ class Task:
     name: str
     script_path: Optional[Path] = None
     command: Optional[list[str]] = None
-    action: Optional[Callable[[], None]] = None
+    action: Optional[Callable[[], Optional[str]]] = None
     description: str = ""
 
     def __post_init__(self):
@@ -37,7 +37,7 @@ PreCheck = Union[Callable[[], bool], str, None]
 class Outcome:
     """The result of installing one Software during a bootstrap run."""
     name: str
-    status: str  # installed | already-installed | failed | skipped | disabled
+    status: str  # installed | already-installed | configured | already-configured | failed | skipped | disabled
     elapsed: float = 0.0
     error: Optional[str] = None
 
@@ -51,6 +51,7 @@ class Software:
     description: str = ""
     enabled: bool = True
     pre_check: PreCheck = None
+    configuration: bool = False
 
     def add_task(self, task: Task) -> "Software":
         self.tasks.append(task)

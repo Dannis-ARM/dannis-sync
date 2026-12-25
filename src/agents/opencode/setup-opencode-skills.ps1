@@ -17,6 +17,7 @@ if (-not $Force) {
         -not (Test-Path -LiteralPath (Join-Path $_.path 'SKILL.md') -PathType Leaf)
     })
     if ($installed.Count -gt 0 -and $incomplete.Count -eq 0) {
+        Write-Output 'BOOTSTRAP_STATUS=already-configured'
         Write-Host 'event=opencode_skills_skipped reason=already_installed source=mattpocock/skills'
         return
     }
@@ -28,3 +29,5 @@ if ($LASTEXITCODE -ne 0) {
     throw "event=opencode_skills_failed exit_code=$LASTEXITCODE"
 }
 Write-Host 'event=opencode_skills_configured source=mattpocock/skills agent=opencode scope=global'
+
+Write-Output 'BOOTSTRAP_STATUS=configured'

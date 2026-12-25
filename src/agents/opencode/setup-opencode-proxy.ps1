@@ -63,6 +63,7 @@ foreach ($name in $settings.Keys) {
 }
 
 if ($changed.Count -eq 0) {
+    Write-Output 'BOOTSTRAP_STATUS=already-configured'
     Write-Host "OpenCode proxy already configured: $($settings.HTTPS_PROXY)"
     exit 0
 }
@@ -75,3 +76,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Configured OpenCode proxy ($($changed -join ', ')): $($settings.HTTPS_PROXY)"
+
+Write-Output 'BOOTSTRAP_STATUS=configured'

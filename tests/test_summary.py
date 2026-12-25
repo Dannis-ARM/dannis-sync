@@ -1,0 +1,64 @@
+import importlib.util
+import io
+from pathlib import Path
+
+import pytest
+from rich.console import Console
+
+from bootstrap.models import Outcome, Software, Task
+from bootstrap.orchestrator import BootstrapOrchestrator
+
+
+def load_main():
+    spec = importlib.util.spec_from_file_location("bootstrap_main", Path(__file__).parents[1] / "src/bootstrap.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("seconds,expected", [(0, "0ms"), (0.0001, "<1ms"), (0.012, "12ms"),
+                                               (0.999, "999ms"), (1, "1.0s"), (2.25, "2.2s")])
+def test_duration(seconds, expected):
+    assert load_main().format_duration(seconds) == expected
+
+
+@pytest.mark.parametrize("verbose", [False, True])
+@pytest.mark.parametrize("statuses,expected", [
+    (["already-configured"], "already-configured"),
+    (["configured"], "configured"),
+    (["configured", "already-configured"], "configured"),
+    ([None], "configured"),
+])
+def test_configuration_results(monkeypatch, capsys, verbose, statuses, expected):
+    from bootstrap import runner
+    monkeypatch.setattr(runner, "_VERBOSE", verbose)
+    component = Software(name="Config", configuration=True)
+    for i, status in enumerate(statuses):
+        output = f"BOOTSTRAP_STATUS={status}\n" if status else None
+        component.add_task(Task(name=str(i), action=lambda output=output: output))
+    dependency = Software(name="Dependent").depends_on(component)
+    outcomes = BootstrapOrchestrator([component, dependency]).run()
+    assert outcomes[0].status == expected
+    assert outcomes[1].status == "installed"
+
+
+def test_script_status_capture(monkeypatch):
+    def run_script(path, capture_output):
+        assert capture_output is True
+        return "diagnostic output\nBOOTSTRAP_STATUS=already-configured\n"
+    monkeypatch.setattr("bootstrap.orchestrator.run_script", run_script)
+    component = Software(name="Config", configuration=True).add_task(
+        Task(name="Config", script_path=Path("config.ps1")))
+    assert BootstrapOrchestrator([component]).run()[0].status == "already-configured"
+
+
+def test_summary_headers_and_statuses():
+    main = load_main()
+    stream = io.StringIO()
+    main.console = Console(file=stream, width=120, color_system=None)
+    main._render_summary([Outcome("Config", "already-configured", 0.42),
+                          Outcome("Changed", "configured", 1.2),
+                          Outcome("Tool", "already-installed", 0.012)])
+    output = stream.getvalue()
+    for text in ("Component", "Duration", "Already configured", "Configured", "Already installed", "420ms", "1.2s", "12ms"):
+        assert text in output

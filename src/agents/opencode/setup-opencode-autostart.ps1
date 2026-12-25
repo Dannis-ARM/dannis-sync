@@ -24,6 +24,7 @@ $shell = New-Object -ComObject WScript.Shell
 if (Test-Path $shortcutPath) {
     $existing = $shell.CreateShortcut($shortcutPath)
     if ($existing.TargetPath -eq $opencode -and $existing.Arguments -eq $arguments) {
+        Write-Output 'BOOTSTRAP_STATUS=already-configured'
         Write-Host "OpenCode service autostart already configured: $shortcutPath"
         exit 0
     }
@@ -39,3 +40,5 @@ $shortcut.Description = "Start the OpenCode background service at logon"
 $shortcut.Save()
 
 Write-Host "Configured OpenCode service autostart: $shortcutPath"
+
+Write-Output 'BOOTSTRAP_STATUS=configured'

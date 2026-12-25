@@ -6,6 +6,7 @@ from typing import Callable, List, Optional, Set
 
 from .models import Outcome, Software, Task
 from .runner import run_script, run_command
+from . import runner
 from .registry import register_software
 from .precheck import run_pre_check
 
@@ -42,23 +43,32 @@ class BootstrapOrchestrator:
             return task.name
         return task.script_path.name
 
-    def _run_task(self, task: Task) -> None:
+    def _run_task(self, task: Task, configuration: bool = False) -> str | None:
         """Run a single Task, emitting its duration and success/failure."""
         label = self._task_label(task)
         start = time.perf_counter()
+        output = None
         try:
             if task.command is not None:
-                run_command(task.command)
+                output = run_command(task.command, capture_output=True if configuration else None)
             elif task.action is not None:
-                task.action()
+                output = task.action()
             else:
-                run_script(task.script_path)
+                output = run_script(task.script_path, capture_output=True if configuration else None)
+            if runner._VERBOSE and output:
+                print(output, end="" if output.endswith("\n") else "\n")
         except Exception:
             elapsed = time.perf_counter() - start
             self._emit("task_failed", label=label, elapsed=elapsed)
             raise
         elapsed = time.perf_counter() - start
-        self._emit("task_done", label=label, elapsed=elapsed)
+        statuses = [line.removeprefix("BOOTSTRAP_STATUS=") for line in (output or "").splitlines()
+                    if line.startswith("BOOTSTRAP_STATUS=")]
+        status = statuses[-1] if statuses else None
+        if status is not None and status not in {"configured", "already-configured"}:
+            raise ValueError(f"Invalid task status: {status}")
+        self._emit("task_done", label=label, elapsed=elapsed, status=status)
+        return status
 
     def _install_software(self, software: Software) -> Outcome:
         """Install a single Software by running all its Tasks."""
@@ -70,13 +80,13 @@ class BootstrapOrchestrator:
 
         if software.pre_check is not None and run_pre_check(software.pre_check):
             elapsed = time.perf_counter() - start
-            self._emit("software_already_installed", name=software.name, elapsed=elapsed)
+            status = "already-configured" if software.configuration else "already-installed"
+            self._emit("software_already_installed", name=software.name, elapsed=elapsed, status=status)
             self.installed.add(software.name)
-            return Outcome(software.name, "already-installed", elapsed)
+            return Outcome(software.name, status, elapsed)
 
         try:
-            for task in software.tasks:
-                self._run_task(task)
+            statuses = [self._run_task(task, software.configuration) for task in software.tasks]
         except Exception as e:
             elapsed = time.perf_counter() - start
             self._emit("software_failed", name=software.name, elapsed=elapsed, error=str(e))
@@ -84,7 +94,10 @@ class BootstrapOrchestrator:
 
         elapsed = time.perf_counter() - start
         self.installed.add(software.name)
-        return Outcome(software.name, "installed", elapsed)
+        status = "installed"
+        if software.configuration:
+            status = "already-configured" if statuses and all(s == "already-configured" for s in statuses) else "configured"
+        return Outcome(software.name, status, elapsed)
 
     def run(self) -> List[Outcome]:
         """Run the entire bootstrap process, returning one Outcome per Software."""
