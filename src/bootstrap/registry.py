@@ -150,6 +150,24 @@ def register_software() -> list[Software]:
         command=["scoop", "install", "jq"],
     ))
 
+    bws_version = _load_pinned_version(src_dir, "bws")
+    bws = Software(
+        name="Bitwarden Secrets Manager CLI",
+        description="Bitwarden Secrets Manager command-line interface",
+        pre_check=(
+            check_command_version("bws", bws_version)
+            if bws_version
+            else check_scoop("bitwarden-secrets-manager-cli")
+        ),
+    ).add_task(Task(
+        name="Install Bitwarden Secrets Manager CLI",
+        command=[
+            "scoop",
+            "install",
+            f"bitwarden-secrets-manager-cli@{bws_version}",
+        ] if bws_version else ["scoop", "install", "bitwarden-secrets-manager-cli"],
+    ))
+
     clash_verge_version = _load_pinned_version(src_dir, "clash-verge")
     clash_verge = Software(
         name="Clash Verge",
@@ -298,6 +316,7 @@ def register_software() -> list[Software]:
         github_cli,
         windows_terminal,
         jq,
+        bws,
         clash_verge,
         clash_verge_config,
         # Agents
