@@ -58,7 +58,16 @@ Bootstrap runs [OpenCode Skills setup](src/agents/opencode/setup-opencode-skills
 - **Windows Path** - Path management utilities ([src/utils/winpath/](src/utils/winpath/))
 - **Windows Startup** - Startup folder management ([src/utils/winstartup/](src/utils/winstartup/))
 - **ZIP Hasher** - File integrity checker ([src/utils/hasher_checker/](src/utils/hasher_checker/))
-- **Bitwarden Switch** - bwsw utility ([src/utils/bwsw/](src/utils/bwsw/))
+- **Bitwarden Secret Lookup** - bwsw utility ([src/utils/bwsw/](src/utils/bwsw/))
+
+`bwsw` looks up Bitwarden Secrets Manager secrets by key and always returns a JSON object. Exact matches return all matching secrets; `--fuzzy` returns every case-insensitive substring match. Use `--project` with a project name to limit the lookup:
+
+```powershell
+bwsw get DATABASE_URL --project Development
+bwsw get API --fuzzy --project Development
+```
+
+The JSON response includes a `matches` array with each secret's key, project ID and value. When `--project` is supplied, the matching project name is included too. Runtime errors also return JSON on standard output; a lookup with no matches exits with status 1.
 
 ### ⚙️ System Configurations
 - Git configurations ([configs/git-configs/](configs/git-configs/))
