@@ -64,7 +64,27 @@ def test_summary_headers_and_statuses(elapsed, expected):
     for text in ("Component", "Duration", "Already configured", "Configured", "Already installed", "420ms", "1.2s", "12ms"):
         assert text in output
     overall = next(line for line in output.splitlines() if "Overall" in line)
-    assert "Total duration" in overall
+    assert "All successful" in overall
     assert expected in overall
     assert overall.startswith("│") and overall.endswith("│")
     assert output.index("Tool") < output.index("Overall") < output.index("└")
+
+
+@pytest.mark.parametrize("statuses,expected", [
+    (["installed", "already-installed", "configured", "already-configured"], "All successful"),
+    (["already-configured", "disabled"], "All successful"),
+    (["configured", "failed", "skipped"], "Partially successful"),
+    (["installed", "skipped"], "Partially successful"),
+    (["failed", "skipped", "disabled"], "Failed"),
+    (["skipped"], "Failed"),
+    (["disabled"], "Not run"),
+    ([], "Not run"),
+])
+def test_overall_status(statuses, expected):
+    main = load_main()
+    stream = io.StringIO()
+    main.console = Console(file=stream, width=120, color_system=None)
+    main._render_summary([Outcome(str(i), status) for i, status in enumerate(statuses)], 2.5)
+    overall = next(line for line in stream.getvalue().splitlines() if "Overall" in line)
+    assert expected in overall
+    assert "2.5s" in overall

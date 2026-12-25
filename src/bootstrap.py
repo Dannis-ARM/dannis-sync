@@ -97,6 +97,20 @@ def _make_event_handler():
     return on_event
 
 
+def _overall_status(outcomes) -> str:
+    """Summarize enabled components; skipped dependencies count as unsuccessful."""
+    active = [o for o in outcomes if o.status != "disabled"]
+    if not active:
+        return "[dim]Not run[/dim]"
+    successful = sum(o.status in {"installed", "already-installed", "configured", "already-configured"}
+                     for o in active)
+    if successful == len(active):
+        return "[green]✓ All successful[/green]"
+    if successful:
+        return "[yellow]⚠ Partially successful[/yellow]"
+    return "[red]✗ Failed[/red]"
+
+
 def _render_summary(outcomes, total_elapsed: float) -> None:
     """Render the final per-Software summary table."""
     table = Table(title="Bootstrap summary")
@@ -107,7 +121,7 @@ def _render_summary(outcomes, total_elapsed: float) -> None:
         table.add_row(o.name, STATUS_STYLE.get(o.status, o.status), format_duration(o.elapsed))
     if outcomes:
         table.add_section()
-    table.add_row("Overall", "Total duration", format_duration(total_elapsed), style="bold")
+    table.add_row("Overall", _overall_status(outcomes), format_duration(total_elapsed), style="bold")
     console.print(table)
 
 
