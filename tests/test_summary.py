@@ -63,4 +63,8 @@ def test_summary_headers_and_statuses(elapsed, expected):
     output = stream.getvalue()
     for text in ("Component", "Duration", "Already configured", "Configured", "Already installed", "420ms", "1.2s", "12ms"):
         assert text in output
-    assert f"Total duration: {expected}" in output
+    overall = next(line for line in output.splitlines() if "Overall" in line)
+    assert "Total duration" in overall
+    assert expected in overall
+    assert overall.startswith("│") and overall.endswith("│")
+    assert output.index("Tool") < output.index("Overall") < output.index("└")

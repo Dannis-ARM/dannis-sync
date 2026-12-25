@@ -105,8 +105,10 @@ def _render_summary(outcomes, total_elapsed: float) -> None:
     table.add_column("Duration", justify="right")
     for o in outcomes:
         table.add_row(o.name, STATUS_STYLE.get(o.status, o.status), format_duration(o.elapsed))
+    if outcomes:
+        table.add_section()
+    table.add_row("Overall", "Total duration", format_duration(total_elapsed), style="bold")
     console.print(table)
-    console.print(f"[bold]Total duration:[/bold] {format_duration(total_elapsed)}")
 
 
 CLASH_VERGE_SOFTWARE = ("Clash Verge", "Clash Verge Config")
