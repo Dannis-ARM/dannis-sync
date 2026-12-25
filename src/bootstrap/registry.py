@@ -257,6 +257,14 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "opencode" / "install-opencode-plugin.ps1",
     ))
 
+    opencode_skills = Software(
+        name="OpenCode Skills",
+        description="Global Matt Pocock skills for OpenCode",
+    ).depends_on(opencode_cli, skills_cli).add_task(Task(
+        name="Configure OpenCode skills",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-skills.ps1",
+    ))
+
     codex_setup = Software(
         name="Codex Setup",
         description="Codex CLI, proxy configuration and skills plugins",
@@ -295,6 +303,7 @@ def register_software() -> list[Software]:
         opencode_proxy,
         opencode_autostart,
         opencode_plugin,
+        opencode_skills,
         codex_setup,
     ]
 
