@@ -16,6 +16,9 @@ function Test-YamlValue {
 function Set-YamlValue {
     param([string]$Path, [string]$Pattern, [string]$Line)
     $content = if (Test-Path $Path) { Get-Content -Raw -Encoding UTF8 $Path } else { "" }
+    if ($content -match ('(?m)^' + [regex]::Escape($Line) + '[ \t]*\r?$')) {
+        return $false
+    }
     if ($content -match $Pattern) {
         $new = [regex]::Replace($content, $Pattern, $Line)
     } else {
@@ -30,8 +33,8 @@ function Set-YamlValue {
     return $false
 }
 
-$vergePortPattern = '(?m)^verge_mixed_port:\s*\d+\s*$'
-$mixedPortPattern = '(?m)^mixed-port:\s*\d+\s*$'
+$vergePortPattern = "(?m)^verge_mixed_port:[ \t]*${port}[ \t]*\r?$"
+$mixedPortPattern = "(?m)^mixed-port:[ \t]*${port}[ \t]*\r?$"
 $autoLaunchPattern = '(?m)^enable_auto_launch:\s*true\s*$'
 
 $needsUpdate = -not (Test-YamlValue $vergeYaml $vergePortPattern) -or
@@ -39,20 +42,22 @@ $needsUpdate = -not (Test-YamlValue $vergeYaml $vergePortPattern) -or
     -not (Test-YamlValue $runtimeYaml $mixedPortPattern) -or
     -not (Test-YamlValue $vergeYaml $autoLaunchPattern)
 
-# Ensure the port is free before writing config. When config is already correct,
-# leave Clash Verge's own core alone; only kill foreign listeners.
-$listeners = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue |
-    Select-Object -ExpandProperty OwningProcess -Unique
+# Only inspect port ownership when configuration needs to change.
+$stopped = $false
+$listeners = @()
+if ($needsUpdate) {
+    $listeners = Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue |
+        Select-Object -ExpandProperty OwningProcess -Unique
+}
 foreach ($processId in $listeners) {
     if ($processId -eq $PID) { continue }
     $proc = Get-Process -Id $processId -ErrorAction SilentlyContinue
     if (-not $proc) { continue }
-    $isClashVerge = $proc.ProcessName -match '^(verge-mihomo|clash-verge)$'
-    if (-not $needsUpdate -and $isClashVerge) { continue }
     Write-Host "Stopping $($proc.ProcessName) (PID $processId) listening on port $port..."
     Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
+    $stopped = $true
 }
-if ($listeners) { Start-Sleep -Milliseconds 500 }
+if ($stopped) { Start-Sleep -Milliseconds 500 }
 
 $changed = $false
 $changed = (Set-YamlValue $vergeYaml '(?m)^verge_mixed_port:.*$' "verge_mixed_port: $port") -or $changed
@@ -64,8 +69,7 @@ $changed = (Set-YamlValue $runtimeYaml '(?m)^mixed-port:.*$' "mixed-port: $port"
 # changes in the UI, which does not happen when we edit verge.yaml directly.
 # Fall back to the same HKCU Run entry the app itself uses when no task exists.
 $exePath = Join-Path $env:ProgramFiles "Clash Verge\clash-verge.exe"
-$tasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue |
-    Where-Object { $_.TaskName -in @("Clash Verge", "Clash Verge (Admin)") })
+$tasks = @(Get-ScheduledTask -TaskName "Clash Verge", "Clash Verge (Admin)" -ErrorAction SilentlyContinue)
 if ($tasks.Count -eq 0 -and (Test-Path $exePath)) {
     $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
     $runName = "Clash Verge Auto Launch"

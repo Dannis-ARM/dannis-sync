@@ -25,6 +25,8 @@ Automated installation scripts for:
 
 Common Scoop apps (GitHub CLI, Windows Terminal, jq) are declared as a manifest in [src/versions.json](src/versions.json) under `scoop_apps` and installed in bulk via the bootstrap registry — no per-app wrapper scripts.
 
+Clash Verge configuration checks the exact port value and auto-launch setting on reruns. When those settings already match, setup leaves port listeners alone and does not query TCP ownership. Scheduled tasks are queried by name; the 500ms shutdown wait only runs when setup attempts to stop a listener while changing configuration.
+
 ### 🤖 Agent & Skill Setup
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
 - OpenCode Desktop, CLI (version pinned in [src/versions.json](src/versions.json) under `"opencode-cli"`), the `opencode-websearch` plugin, proxy environment for the background service via `opencode service set env`, and logon autostart via a Startup folder shortcut ([src/agents/opencode/](src/agents/opencode/))
