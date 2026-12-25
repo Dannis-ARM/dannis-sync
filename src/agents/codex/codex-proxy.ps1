@@ -5,7 +5,7 @@ Launch the ChatGPT/Codex desktop app through a per-app proxy without touching th
 .DESCRIPTION
 Subcommands (default: launch):
   launch     Start the app with process-scoped proxy env vars and --proxy-server.
-  install    Deploy the launcher to %LOCALAPPDATA%\codex-proxy, create shortcuts, register HKCU Run autostart, sync ~/.codex/.env.
+  install    Deploy the launcher, shortcuts and autostart, and sync ~/.codex/.env.
   uninstall  Remove shortcuts, HKCU Run value and the deployed launcher (leaves ~/.codex/.env untouched).
   status     Show config, running instance, proxy connections, shortcuts, Run value, env file and startup task state.
 

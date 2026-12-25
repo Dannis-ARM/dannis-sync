@@ -28,7 +28,7 @@ Common Scoop apps (GitHub CLI, Windows Terminal, jq) are declared as a manifest 
 ### 🤖 Agent & Skill Setup
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
 - OpenCode Desktop, CLI (version pinned in [src/versions.json](src/versions.json) under `"opencode-cli"`), the `opencode-websearch` plugin, proxy environment for the background service via `opencode service set env`, and logon autostart via a Startup folder shortcut ([src/agents/opencode/](src/agents/opencode/))
-- **Codex Desktop Proxy** — per-app proxy launcher for the ChatGPT/Codex desktop app ([src/agents/codex/](src/agents/codex/)). Launches `chatgpt-desktop.exe` with a process-scoped proxy environment and `--proxy-server`, merges `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY/NO_PROXY` into `%USERPROFILE%\.codex\.env`, copies the bundled ChatGPT/Codex icon (`src/agents/codex/chatgpt.ico`), deploys Start Menu / Desktop shortcuts named `ChatGPT (Proxy)`, and registers autostart as an `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value visible in Settings > Apps > Startup, without enabling the Windows system proxy. Config lives in [src/agents/codex/config.json](src/agents/codex/config.json); bootstrap runs `install` automatically
+- **Codex Setup** — installs or updates Codex CLI using the [official Windows installer](https://learn.chatgpt.com/docs/codex/cli.md), deploys the desktop proxy launcher and configuration, seeds global AGENTS.md, and installs Matt Pocock skills ([src/agents/codex/setup-codex.ps1](src/agents/codex/setup-codex.ps1)). Bootstrap runs this unified setup automatically. The desktop app is installed separately.
 - AGENTS.md documentation ([src/agents/AGENTS.md](src/agents/AGENTS.md))
 
 Claude Code skills (tdd, handoff, etc.) are **project-scoped** assets. Bootstrap installs the `skills` CLI globally (version pinned in [src/versions.json](src/versions.json) under `"skills"`). Add skills per-project and commit the generated `skills-lock.json`:
@@ -91,10 +91,25 @@ uv run vsc-sync --src /path/to/source --symlink /path/to/destination
 #### Full Environment Bootstrap
 ```powershell
 # Run the Windows bootstrap script (may require Admin privileges)
-python src/win-bootstrap.py
+python src/bootstrap.py
 ```
 
-#### Codex Desktop Proxy
+#### Codex Setup and Desktop Proxy
+
+Run the unified setup to install or update the standalone CLI, deploy proxy `config.json`, icon, shortcuts and HKCU Run autostart, merge proxy entries into `~/.codex/.env`, seed `~/.codex/AGENTS.md` from `src/agents/AGENTS.md` if missing, and install Matt Pocock skills. Existing launcher `config.json`, global `AGENTS.md` and user `config.toml` are preserved. No administrator rights are required.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File src/agents/codex/setup-codex.ps1
+```
+
+The setup downloads and runs `https://chatgpt.com/codex/install.ps1` with the deployed proxy configuration and verifies the standalone binary directly, avoiding an older npm shim during setup. The official installer manages CLI installation and upgrades. Existing npm/bun installations are retained; open a new terminal and check `Get-Command codex` if PATH still selects an older installation. Process proxy variables are restored afterward. Custom `CODEX_HOME` is rejected because the desktop launcher uses `~/.codex`; `CODEX_INSTALL_DIR` is supported by the official installer.
+
+Plugin setup runs `codex plugin marketplace add mattpocock/skills` and `codex plugin add mattpocock-skills@mattpocock`. Already registered/installed entries are accepted on reruns. If the installed CLI does not support `plugin add`, setup warns and skips plugins; other plugin errors fail setup. Proxy uninstall leaves the CLI, global instructions, plugins, marketplaces and `.env` in place.
+
+Installer invocation regression check (no downloads or installation): `powershell -NoProfile -ExecutionPolicy Bypass -File tests/test_codex_setup.ps1`. This verifies proxy forwarding, paths containing spaces/apostrophes, and installer failures using the real invocation function. The setup invokes scripts directly in the current PowerShell process without encoded commands or nested PowerShell launches.
+
+For proxy-only maintenance:
+
 ```powershell
 # Deploy launcher, Start Menu / Desktop shortcuts, HKCU Run autostart, and ~/.codex/.env proxy entries (idempotent, no admin)
 powershell -ExecutionPolicy Bypass -File src/agents/codex/codex-proxy.ps1 install

@@ -257,15 +257,13 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "opencode" / "install-opencode-plugin.ps1",
     ))
 
-    codex_proxy = Software(
-        name="Codex Proxy",
-        description="Per-app proxy launcher for the ChatGPT/Codex desktop app",
+    codex_setup = Software(
+        name="Codex Setup",
+        description="Codex CLI, proxy configuration and skills plugins",
+        pre_check=check_file(r"%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe"),
     ).add_task(Task(
-        name="Install Codex proxy launcher",
-        command=[
-            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-            "-File", str(src_dir / "agents" / "codex" / "codex-proxy.ps1"), "install",
-        ],
+        name="Set up Codex CLI, proxy and plugins",
+        script_path=src_dir / "agents" / "codex" / "setup-codex.ps1",
     ))
 
     # ------------------------------
@@ -297,7 +295,7 @@ def register_software() -> list[Software]:
         opencode_proxy,
         opencode_autostart,
         opencode_plugin,
-        codex_proxy,
+        codex_setup,
     ]
 
     return INSTALL_ORDER
