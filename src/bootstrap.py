@@ -16,6 +16,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from rich.console import Console
@@ -96,7 +97,7 @@ def _make_event_handler():
     return on_event
 
 
-def _render_summary(outcomes) -> None:
+def _render_summary(outcomes, total_elapsed: float) -> None:
     """Render the final per-Software summary table."""
     table = Table(title="Bootstrap summary")
     table.add_column("Component", style="bold")
@@ -105,6 +106,7 @@ def _render_summary(outcomes) -> None:
     for o in outcomes:
         table.add_row(o.name, STATUS_STYLE.get(o.status, o.status), format_duration(o.elapsed))
     console.print(table)
+    console.print(f"[bold]Total duration:[/bold] {format_duration(total_elapsed)}")
 
 
 CLASH_VERGE_SOFTWARE = ("Clash Verge", "Clash Verge Config")
@@ -206,6 +208,7 @@ def _ensure_proxy(project_root: Path, on_event) -> str:
 
 
 def main():
+    started = time.perf_counter()
     parser = argparse.ArgumentParser(description="Bootstrap development environment")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show debug logs and stream subprocess output")
     args = parser.parse_args()
@@ -265,7 +268,7 @@ def main():
     # ------------------------------
     # Summary
     # ------------------------------
-    _render_summary(outcomes)
+    _render_summary(outcomes, time.perf_counter() - started)
 
     if any(o.status == "failed" for o in outcomes):
         console.print("[red]Bootstrap finished with failures.[/red]")

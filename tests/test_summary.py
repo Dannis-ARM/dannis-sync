@@ -52,13 +52,15 @@ def test_script_status_capture(monkeypatch):
     assert BootstrapOrchestrator([component]).run()[0].status == "already-configured"
 
 
-def test_summary_headers_and_statuses():
+@pytest.mark.parametrize("elapsed,expected", [(8.4, "8.4s"), (0.42, "420ms")])
+def test_summary_headers_and_statuses(elapsed, expected):
     main = load_main()
     stream = io.StringIO()
     main.console = Console(file=stream, width=120, color_system=None)
     main._render_summary([Outcome("Config", "already-configured", 0.42),
                           Outcome("Changed", "configured", 1.2),
-                          Outcome("Tool", "already-installed", 0.012)])
+                          Outcome("Tool", "already-installed", 0.012)], total_elapsed=elapsed)
     output = stream.getvalue()
     for text in ("Component", "Duration", "Already configured", "Configured", "Already installed", "420ms", "1.2s", "12ms"):
         assert text in output
+    assert f"Total duration: {expected}" in output
