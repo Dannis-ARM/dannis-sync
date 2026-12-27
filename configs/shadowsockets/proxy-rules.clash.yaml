@@ -1,0 +1,5 @@
+# Clash Verge Rev Merge configuration.
+# Enable this Merge profile alongside the remote subscription.
+prepend-rules:
+  - DOMAIN-SUFFIX,goldmanschachs.cn,DIRECT
+  - DOMAIN-SUFFIX,bilibili.com,DIRECT
