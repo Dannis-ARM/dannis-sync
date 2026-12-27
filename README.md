@@ -29,7 +29,7 @@ Clash Verge configuration checks the exact port value and auto-launch setting on
 
 ### 🤖 Agent & Skill Setup
 
-- **User-Defined Skills** installs each [user-defined skill](src/agents/skills/user-defined) from its `<name>/SKILL.md` into the current user's `.codex/skills`, `.claude/skills` and shared `.agents/skills` directories. Bootstrap updates changed definitions and skips identical copies. The first skill is `opencode-go`.
+- **User-Defined Skills** installs [user-authored skills and their scripts](src/agents/skills/user-defined) into `.codex/skills`, `.claude/skills` and `.agents/skills` under the user profile. The `deepseek-delegate` skill supports explicit calls and automatic delegation. Bootstrap adds the global `AGENTS.md` delegation section when absent.
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
 - OpenCode Desktop, CLI (version pinned in [src/versions.json](src/versions.json) under `"opencode-cli"`), the `opencode-websearch` plugin, proxy environment for the background service via `opencode service set env`, and logon autostart via a Startup folder shortcut ([src/agents/opencode/](src/agents/opencode/))
 - **Codex Setup** — installs or updates Codex CLI using the [official Windows installer](https://learn.chatgpt.com/docs/codex/cli.md), deploys the desktop proxy launcher and configuration, seeds global AGENTS.md, and installs Matt Pocock skills ([src/agents/codex/setup-codex.ps1](src/agents/codex/setup-codex.ps1)). Bootstrap runs this unified setup automatically. The desktop app is installed separately.
