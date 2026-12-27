@@ -1,5 +1,5 @@
 ---
-name: deepseek-delegate
+name: opencode-delegate
 description: Delegate independent engineering work to DeepSeek via OpenCode when a separate review, investigation, test draft, translation, or repetitive change would materially help.
 ---
 
