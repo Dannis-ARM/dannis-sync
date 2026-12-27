@@ -7,20 +7,15 @@ description: Delegate independent engineering work to DeepSeek via OpenCode when
 
 Use for well-scoped work with clear acceptance criteria. Skip routine questions and small edits. Codex owns the plan, architecture, security decisions, integration and final verification.
 
-Provide only authorized, non-sensitive context. Omit credentials and restricted code. Ask for findings, tests, or a patch in the response. The runner denies tool permissions, so supply the relevant excerpts yourself. Codex applies verified patches only within the assigned files. Keep assignments disjoint and prohibit recursive delegation.
+Provide only authorized, non-sensitive context. Omit credentials and restricted code. Keep assignments independent and prohibit recursive delegation. Ask for findings or a patch in the response. Codex verifies and applies any changes within the assigned scope.
 
-Run with PowerShell 7 from the relevant project directory:
-
-```powershell
-& "$env:USERPROFILE/.agents/skills/deepseek-delegate/scripts/Invoke-DeepSeek.ps1" -Task "Return edge cases for a function that parses an ISO date. Do not edit files."
-```
-
-The runner uses the existing OpenCode account. It tries Flash Fast first and retries once on a CLI failure with Flash. A timeout ends the attempt. If delegation fails, continue locally. Verify returned work independently, including claims and proposed changes.
-
-To inspect model IDs, run `opencode models | Select-String 'opencode-go/deepseek'`. Direct invocation syntax is `opencode run --model opencode-go/deepseek-v4.1-flash-fast "Your task"`.
-
-To explicitly choose standard Flash, run:
+Run the OpenCode CLI directly in a dedicated PowerShell invocation from the relevant project directory:
 
 ```powershell
-opencode run --model opencode-go/deepseek-v4.1-flash "Explain how git diff --cached works."
+$env:OPENCODE_CONFIG_CONTENT = '{"permission":{"*":"deny"}}'
+opencode run --standalone --model opencode-go/deepseek-v4.1-flash-fast "Return edge cases for an ISO date parser. Do not use tools or edit files."
 ```
+
+Use a 120-second deadline per invocation and stop the process if exceeded. For a CLI failure, retry once with `opencode-go/deepseek-v4.1-flash` unless a model was explicitly requested. After a timeout or exhausted retry, continue locally. Use the existing OpenCode account and verify results independently.
+
+Check model IDs with `opencode models | Select-String 'opencode-go/deepseek'`.
