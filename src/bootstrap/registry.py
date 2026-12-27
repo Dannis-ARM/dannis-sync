@@ -289,6 +289,15 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "opencode" / "setup-opencode-skills.ps1",
     ))
 
+    user_defined_skills = Software(
+        name="User-Defined Skills",
+        configuration=True,
+        description="Install user-authored skills for Codex, Claude Code and OpenCode",
+    ).add_task(Task(
+        name="Configure user-defined skills",
+        script_path=src_dir / "agents" / "skills" / "setup-user-defined-skills.ps1",
+    ))
+
     codex_setup = Software(
         name="Codex Setup",
         description="Codex CLI, proxy configuration and skills plugins",
@@ -330,6 +339,7 @@ def register_software() -> list[Software]:
         opencode_plugin,
         opencode_skills,
         codex_setup,
+        user_defined_skills,
     ]
 
     return INSTALL_ORDER

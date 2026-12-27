@@ -28,6 +28,8 @@ Common Scoop apps (GitHub CLI, Windows Terminal, jq) are declared as a manifest 
 Clash Verge configuration checks the exact port value and auto-launch setting on reruns. When those settings already match, setup leaves port listeners alone and does not query TCP ownership. Scheduled tasks are queried by name; the 500ms shutdown wait only runs when setup attempts to stop a listener while changing configuration.
 
 ### 🤖 Agent & Skill Setup
+
+- **User-Defined Skills** installs each [user-defined skill](src/agents/skills/user-defined) from its `<name>/SKILL.md` into the current user's `.codex/skills`, `.claude/skills` and shared `.agents/skills` directories. Bootstrap updates changed definitions and skips identical copies. The first skill is `opencode-go`.
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
 - OpenCode Desktop, CLI (version pinned in [src/versions.json](src/versions.json) under `"opencode-cli"`), the `opencode-websearch` plugin, proxy environment for the background service via `opencode service set env`, and logon autostart via a Startup folder shortcut ([src/agents/opencode/](src/agents/opencode/))
 - **Codex Setup** — installs or updates Codex CLI using the [official Windows installer](https://learn.chatgpt.com/docs/codex/cli.md), deploys the desktop proxy launcher and configuration, seeds global AGENTS.md, and installs Matt Pocock skills ([src/agents/codex/setup-codex.ps1](src/agents/codex/setup-codex.ps1)). Bootstrap runs this unified setup automatically. The desktop app is installed separately.
