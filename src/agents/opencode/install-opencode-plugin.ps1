@@ -4,22 +4,25 @@ $ErrorActionPreference = "Stop"
 $opencode = (Get-Command "opencode" -ErrorAction SilentlyContinue).Source
 if (-not $opencode) { $opencode = Join-Path $env:USERPROFILE ".bun\bin\opencode.exe" }
 if (-not (Test-Path $opencode)) {
-    Write-Error "opencode not found; cannot add opencode-websearch plugin"
+    Write-Error "opencode not found; cannot add plugins"
     exit 1
 }
 
-# `opencode plugin add` is idempotent: it reports "already configured" and exits 0 on repeat runs
-Write-Host "Adding opencode-websearch plugin..."
-$output = & $opencode plugin add opencode-websearch
-if ($LASTEXITCODE -ne 0) {
-    Write-Error "opencode plugin add opencode-websearch failed with exit code $LASTEXITCODE"
-    exit $LASTEXITCODE
+$plugins = @("opencode-websearch", "opencode-mobile-notifications@0.1.2")
+$status = "already-configured"
+
+foreach ($plugin in $plugins) {
+    Write-Host "Adding $plugin plugin..."
+    $output = & $opencode plugin add $plugin
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "opencode plugin add $plugin failed with exit code $LASTEXITCODE"
+        exit $LASTEXITCODE
+    }
+    Write-Host "$plugin plugin configured"
+    $output | Write-Output
+    if (-not (($output | Out-String) -match 'already configured')) {
+        $status = "configured"
+    }
 }
 
-Write-Host "opencode-websearch plugin configured"
-$output | Write-Output
-if (($output | Out-String) -match 'already configured') {
-    Write-Output 'BOOTSTRAP_STATUS=already-configured'
-} else {
-    Write-Output 'BOOTSTRAP_STATUS=configured'
-}
+Write-Output "BOOTSTRAP_STATUS=$status"

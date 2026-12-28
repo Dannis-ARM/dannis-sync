@@ -272,11 +272,11 @@ def register_software() -> list[Software]:
     ))
 
     opencode_plugin = Software(
-        name="OpenCode Websearch Plugin",
+        name="OpenCode Plugins",
         configuration=True,
-        description="opencode-websearch plugin for OpenCode",
+        description="opencode-websearch and opencode-mobile-notifications plugins for OpenCode",
     ).depends_on(opencode_cli).add_task(Task(
-        name="Add opencode-websearch plugin",
+        name="Add OpenCode plugins",
         script_path=src_dir / "agents" / "opencode" / "install-opencode-plugin.ps1",
     ))
 
