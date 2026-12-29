@@ -1,103 +1,108 @@
 #!/bin/bash
 # =============================================================================
-# Clash Proxy Toggle - Install clashon and clashoff as shell functions
-# Version: 1.2
+# Install clashon/clashoff for WSL mirrored networking (127.0.0.1:7890 only)
 # =============================================================================
 
 . "$(dirname "$0")/common.sh"
 
-PROXY_FUNC_PATH="/usr/local/bin/proxy-functions.sh"
+CLASH_FUNC_PATH="/usr/local/bin/clash-proxy.sh"
 
-install_proxy_functions() {
-    log "Installing proxy functions to $PROXY_FUNC_PATH..."
+install_clash_functions() {
+    log "Installing clashon/clashoff to $CLASH_FUNC_PATH..."
 
-    cat > "$PROXY_FUNC_PATH" <<'FUNC_EOF'
-# Clash proxy functions - source this file in your ~/.bashrc
+    local desired
+    desired=$(cat <<'FUNC_EOF'
+# clashon/clashoff for WSL mirrored networking (source this file)
 
-get_win_ip() {
-    if command -v nslookup &>/dev/null; then
-        nslookup "$HOSTNAME" 2>/dev/null | grep Server | awk '{print $2}' | head -1
-    else
-        grep nameserver /etc/resolv.conf | awk '{print $2}' | head -1
-    fi
+_clash_proxy_url() {
+    echo "http://127.0.0.1:7890"
 }
 
 clashon() {
-    local WIN_IP=$(get_win_ip)
+    local proxy
+    proxy=$(_clash_proxy_url)
 
-    if [ -z "$WIN_IP" ]; then
-        echo "Error: Could not detect Windows host IP" >&2
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "Error: curl is required for proxy check" >&2
         return 1
     fi
 
-    export HTTP_PROXY="http://${WIN_IP}:7890"
-    export HTTPS_PROXY="http://${WIN_IP}:7890"
-    export http_proxy="http://${WIN_IP}:7890"
-    export https_proxy="http://${WIN_IP}:7890"
+    if ! curl -fsS --connect-timeout 5 --max-time 20 -x "$proxy" -o /dev/null https://dl.rockylinux.org/pub/rocky/; then
+        echo "Error: cannot reach Rocky mirror through $proxy." >&2
+        echo "Check that Clash is running on Windows port 7890 and WSL uses mirrored networking." >&2
+        return 1
+    fi
+    if ! curl -fsS --connect-timeout 5 --max-time 20 -x "$proxy" -o /dev/null https://registry.npmjs.org/; then
+        echo "Error: cannot reach npm registry through $proxy." >&2
+        echo "Check that Clash is running on Windows port 7890 and WSL uses mirrored networking." >&2
+        return 1
+    fi
+
+    export HTTP_PROXY="$proxy"
+    export HTTPS_PROXY="$proxy"
+    export http_proxy="$proxy"
+    export https_proxy="$proxy"
     export NO_PROXY="localhost,127.0.0.1,::1"
     export no_proxy="localhost,127.0.0.1,::1"
-
-    # Test connection
-    echo "Testing connection..."
-    if curl -s --connect-timeout 3 https://www.google.com >/dev/null; then
-        echo "✓ Proxy enabled: $HTTPS_PROXY"
-    else
-        echo "✗ Proxy enabled but connection test failed" >&2
-        echo "  Check if Clash is running on Windows port 7890" >&2
-        return 1
-    fi
+    echo "Proxy enabled: $proxy"
 }
 
 clashoff() {
-    unset HTTP_PROXY
-    unset HTTPS_PROXY
-    unset http_proxy
-    unset https_proxy
-    unset NO_PROXY
-    unset no_proxy
+    unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy NO_PROXY no_proxy
     echo "Proxy disabled"
 }
 FUNC_EOF
+)
 
-    chmod +x "$PROXY_FUNC_PATH"
+    if [[ -f "$CLASH_FUNC_PATH" && "$(cat "$CLASH_FUNC_PATH")" == "$desired" ]]; then
+        log "clashon/clashoff already up to date"
+    else
+        printf '%s\n' "$desired" > "$CLASH_FUNC_PATH"
+        chmod 755 "$CLASH_FUNC_PATH"
+        log "clashon/clashoff installed"
+    fi
+}
+
+ensure_source_line() {
+    local bashrc="$1"
+    local owner="${2:-}"
+    local desired_line="[ -f $CLASH_FUNC_PATH ] && . $CLASH_FUNC_PATH"
+
+    if grep -qxF "$desired_line" "$bashrc" 2>/dev/null; then
+        return 0
+    fi
+    printf '%s\n' "$desired_line" >> "$bashrc"
+    log "Added source line to $bashrc"
+    if [[ -n "$owner" ]]; then
+        chown "$owner:$owner" "$bashrc"
+    fi
 }
 
 configure_bashrc() {
-    # Add to current user's .bashrc if not already there
-    if [ -n "${SUDO_USER:-}" ]; then
-        USER_HOME=$(getent passwd "$SUDO_USER" | cut -d: -f6)
-    else
-        USER_HOME="$HOME"
+    local target_user="${TARGET_USER:-admin_dannis}"
+    local user_home
+    user_home=$(getent passwd "$target_user" | cut -d: -f6)
+    if [[ -z "$user_home" || ! -d "$user_home" ]]; then
+        error_exit "Home directory not found for user $target_user"
     fi
 
-    USER_BASHRC="$USER_HOME/.bashrc"
-    if [ -f "$USER_BASHRC" ] && ! grep -q "proxy-functions.sh" "$USER_BASHRC"; then
-        log "Adding to $USER_BASHRC..."
-        echo "# Load proxy functions" >> "$USER_BASHRC"
-        echo "[ -f $PROXY_FUNC_PATH ] && . $PROXY_FUNC_PATH" >> "$USER_BASHRC"
-    fi
+    local user_bashrc="$user_home/.bashrc"
+    touch "$user_bashrc"
+    ensure_source_line "$user_bashrc" "$target_user"
 
-    # Add to skel for new users
     mkdir -p /etc/skel
-    if ! grep -q "proxy-functions.sh" /etc/skel/.bashrc 2>/dev/null; then
-        log "Adding to /etc/skel/.bashrc..."
-        echo "# Load proxy functions" >> /etc/skel/.bashrc
-        echo "[ -f $PROXY_FUNC_PATH ] && . $PROXY_FUNC_PATH" >> /etc/skel/.bashrc
-    fi
+    touch /etc/skel/.bashrc
+    ensure_source_line /etc/skel/.bashrc
 }
 
 main() {
     log "Starting Clash proxy setup..."
 
     check_root
-    install_proxy_functions
+    install_clash_functions
     configure_bashrc
 
-    log "Proxy functions installed!"
-    echo ""
-    echo "Then use:"
-    echo "  clashon  - Enable proxy"
-    echo "  clashoff - Disable proxy"
+    log "clashon/clashoff installed (mirrored 127.0.0.1:7890)"
 }
 
 main "$@"

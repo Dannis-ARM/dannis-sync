@@ -1,13 +1,11 @@
 #!/bin/bash
 # =============================================================================
-# Install packages with proxy enabled
-# Version: 2.4
+# Install system packages with proxy enabled
 # =============================================================================
 
 . "$(dirname "$0")/common.sh"
 
 enable_repos() {
-    # Ensure dnf-plugins-core is installed before using config-manager
     if ! rpm -q dnf-plugins-core &>/dev/null; then
         log "Installing dnf-plugins-core..."
         dnf install -y dnf-plugins-core || error_exit "Failed to install dnf-plugins-core."
@@ -30,47 +28,47 @@ update_packages() {
 }
 
 install_tools() {
-    # Grouping all packages into a single transaction for better performance
     local -r packages=(
-        net-tools cronie htop sysstat zip unzip git make jq tar
-        vim-enhanced # Replaced vim-minimal
-        nmap-ncat    # Replaced nc
-        mtr
-        fuse-overlayfs podman podman-docker
+        git curl jq tar zip unzip tmux vim-enhanced htop openssh-clients
+        cronie podman podman-docker fuse-overlayfs
+        dnf-plugins-core epel-release
     )
 
     log "Installing system, network, and container tools..."
-    dnf install -y "${packages[@]}" || error_exit "Failed to install tools."
+    dnf install -y "${packages[@]}" || error_exit "Failed to install packages."
 }
 
 config_system() {
     log "Configuring system timezone..."
-    if [[ -f /run/systemd/system ]]; then
-        timedatectl set-timezone Asia/Shanghai || log "Warning: Failed to set timezone via timedatectl."
+    if [[ -d /run/systemd/system ]]; then
+        timedatectl set-timezone Asia/Shanghai || warn "Failed to set timezone via timedatectl."
     else
-        ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+        error_exit "systemd is not running; cannot configure services."
     fi
 
-    log "Ensuring crond service is enabled..."
-    if command -v systemctl &>/dev/null && [[ -d /run/systemd/system ]]; then
-        systemctl enable --now crond 2>/dev/null || log "Warning: Failed to start crond via systemctl."
-    fi
-}
+    log "Enabling crond..."
+    systemctl enable --now crond || error_exit "Failed to enable/start crond."
+    systemctl is-enabled --quiet crond || error_exit "crond is not enabled."
+    systemctl is-active --quiet crond || error_exit "crond is not active."
 
-cleanup() {
-    log "Cleaning up dnf cache..."
-    dnf autoremove -y && dnf clean all
+    log "Enabling podman shared mount unit..."
+    systemctl daemon-reload || error_exit "systemctl daemon-reload failed."
+    systemctl enable --now wsl-shared-mount.service || error_exit "Failed to enable/start wsl-shared-mount.service."
+
+    local propagation
+    propagation=$(findmnt -no PROPAGATION / | tr -d '[:space:]')
+    [[ "$propagation" == "shared" ]] || error_exit "Root mount propagation is '$propagation', expected 'shared'."
+    log "Root mount propagation: $propagation"
 }
 
 main() {
     check_root
 
-    # Source proxy functions
-    if [ -f /usr/local/bin/proxy-functions.sh ]; then
-        . /usr/local/bin/proxy-functions.sh
-        clashon || exit 1
+    if [[ -f /usr/local/bin/clash-proxy.sh ]]; then
+        . /usr/local/bin/clash-proxy.sh
+        clashon || error_exit "Proxy check failed; fix Clash/network and re-run."
     else
-        warn "Proxy functions not found, proceeding without proxy"
+        error_exit "clashon/clashoff not found at /usr/local/bin/clash-proxy.sh"
     fi
 
     log "Starting system initialization..."
@@ -78,7 +76,6 @@ main() {
     update_packages
     install_tools
     config_system
-    cleanup
     log "System initialization completed successfully!"
 }
 

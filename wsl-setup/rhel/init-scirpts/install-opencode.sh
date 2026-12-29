@@ -1,0 +1,145 @@
+#!/bin/bash
+# =============================================================================
+# Install bun, OpenCode CLI, config and Matt Pocock skills for the target user
+# =============================================================================
+
+. "$(dirname "$0")/common.sh"
+
+main() {
+    check_root
+
+    local target_user="${TARGET_USER:-admin_dannis}"
+    local stage_dir="${STAGE_DIR:-/tmp/wsl-setup-stage}"
+    local opencode_version="${OPENCODE_CLI_VERSION:?OPENCODE_CLI_VERSION is required}"
+    local skills_version="${SKILLS_VERSION:?SKILLS_VERSION is required}"
+
+    local user_home
+    user_home=$(getent passwd "$target_user" | cut -d: -f6)
+    if [[ -z "$user_home" || ! -d "$user_home" ]]; then
+        error_exit "Home directory not found for user $target_user"
+    fi
+
+    if [[ -f /usr/local/bin/clash-proxy.sh ]]; then
+        . /usr/local/bin/clash-proxy.sh
+        clashon || error_exit "Proxy check failed; fix Clash/network and re-run."
+    else
+        error_exit "clashon/clashoff not found at /usr/local/bin/clash-proxy.sh"
+    fi
+
+    local bun_bin="$user_home/.bun/bin"
+    local local_bin="$user_home/.local/bin"
+
+    run_user() {
+        runuser -u "$target_user" -- env \
+            HOME="$user_home" \
+            HTTP_PROXY="$HTTP_PROXY" HTTPS_PROXY="$HTTPS_PROXY" \
+            http_proxy="$http_proxy" https_proxy="$https_proxy" \
+            NO_PROXY="$NO_PROXY" no_proxy="$no_proxy" \
+            PATH="$local_bin:$bun_bin:/usr/local/bin:/usr/bin:/bin" \
+            "$@"
+    }
+
+    # 1. bun
+    if [[ ! -x "$bun_bin/bun" ]]; then
+        log "Installing bun for $target_user..."
+        run_user bash -c 'curl -fsSL https://bun.sh/install | bash' \
+            || error_exit "Failed to install bun for $target_user"
+    else
+        log "bun already installed"
+    fi
+    [[ -x "$bun_bin/bun" ]] || error_exit "bun not found at $bun_bin/bun after install"
+
+    # 2. OpenCode CLI (version check executed as the target user, not root)
+    local current_opencode=""
+    if [[ -x "$bun_bin/opencode" ]]; then
+        current_opencode=$(run_user "$bun_bin/opencode" --version 2>/dev/null || true)
+    fi
+    if [[ "$current_opencode" == *"$opencode_version"* ]]; then
+        log "OpenCode CLI $opencode_version already installed"
+    else
+        log "Installing OpenCode CLI $opencode_version..."
+        run_user "$bun_bin/bun" install -g --trust "@opencode/cli@$opencode_version" \
+            || error_exit "Failed to install @opencode/cli@$opencode_version"
+    fi
+    current_opencode=$(run_user "$bun_bin/opencode" --version 2>/dev/null || true)
+    [[ "$current_opencode" == *"$opencode_version"* ]] \
+        || error_exit "OpenCode CLI version mismatch (expected $opencode_version, got '$current_opencode')"
+    log "OpenCode CLI verified: $current_opencode"
+
+    # 3. OpenCode config (repo is source of truth, written as the target user)
+    local cfg_dir="$user_home/.config/opencode"
+    local cfg_target="$cfg_dir/opencode.jsonc"
+    local cfg_source="$stage_dir/opencode/opencode.jsonc"
+    [[ -f "$cfg_source" ]] || error_exit "Staged opencode.jsonc not found: $cfg_source"
+    if [[ -f "$cfg_target" && ! -L "$cfg_target" ]] && cmp -s "$cfg_source" "$cfg_target"; then
+        log "OpenCode config already up to date"
+    else
+        run_user mkdir -p "$cfg_dir" || error_exit "Failed to create $cfg_dir"
+        run_user cp --remove-destination "$cfg_source" "$cfg_target" \
+            || error_exit "Failed to write $cfg_target"
+        log "OpenCode config updated"
+    fi
+
+    # 4. skills CLI (Node script; execute with bun since there is no system node)
+    local current_skills=""
+    if [[ -e "$bun_bin/skills" || -L "$bun_bin/skills" ]]; then
+        current_skills=$(run_user "$bun_bin/bun" "$bun_bin/skills" --version 2>/dev/null || true)
+    fi
+    if [[ "$current_skills" == *"$skills_version"* ]]; then
+        log "skills CLI $skills_version already installed"
+    else
+        log "Installing skills CLI $skills_version..."
+        run_user "$bun_bin/bun" install -g --trust "skills@$skills_version" \
+            || error_exit "Failed to install skills@$skills_version"
+    fi
+    current_skills=$(run_user "$bun_bin/bun" "$bun_bin/skills" --version 2>/dev/null || true)
+    [[ "$current_skills" == *"$skills_version"* ]] \
+        || error_exit "skills CLI version mismatch (expected $skills_version, got '$current_skills')"
+    log "skills CLI verified: $current_skills"
+
+    # 5. Matt Pocock skills for OpenCode
+    log "Installing Matt Pocock skills for OpenCode..."
+    run_user "$bun_bin/bun" "$bun_bin/skills" add mattpocock/skills -a opencode -g -y \
+        || error_exit "Failed to install Matt Pocock skills"
+
+    # 6. User-scoped `skills` wrapper (its shebang requires node, which is not installed)
+    local skills_wrapper="$local_bin/skills"
+    local wrapper_desired
+    wrapper_desired=$(cat <<'EOF'
+#!/bin/bash
+exec "$HOME/.bun/bin/bun" "$HOME/.bun/bin/skills" "$@"
+EOF
+)
+    if [[ ! -f "$skills_wrapper" || -L "$skills_wrapper" || "$(cat "$skills_wrapper")" != "$wrapper_desired" ]]; then
+        run_user mkdir -p "$local_bin" || error_exit "Failed to create $local_bin"
+        [[ -e "$skills_wrapper" || -L "$skills_wrapper" ]] && run_user rm -f "$skills_wrapper"
+        printf '%s\n' "$wrapper_desired" | run_user tee "$skills_wrapper" >/dev/null \
+            || error_exit "Failed to write $skills_wrapper"
+        run_user chmod 755 "$skills_wrapper" || error_exit "Failed to chmod $skills_wrapper"
+        log "Installed user skills wrapper at $skills_wrapper"
+    fi
+
+    # 7. Ensure ~/.local/bin and bun are on PATH (all edits done as the target user)
+    local user_bashrc="$user_home/.bashrc"
+    local new_path_line='export PATH="$HOME/.local/bin:$BUN_INSTALL/bin:$PATH"'
+    local bashrc_old bashrc_new
+    bashrc_old=$(cat "$user_bashrc" 2>/dev/null || true)
+    bashrc_new="$bashrc_old"
+    if ! grep -qF 'export BUN_INSTALL="$HOME/.bun"' <<<"$bashrc_new"; then
+        bashrc_new+=$'\n# bun\nexport BUN_INSTALL="$HOME/.bun"'
+    fi
+    if grep -qE '^export PATH=.*\$BUN_INSTALL/bin' <<<"$bashrc_new"; then
+        bashrc_new=$(sed "s|^export PATH=.*\\\$BUN_INSTALL/bin.*\$|$new_path_line|" <<<"$bashrc_new")
+    else
+        bashrc_new+=$'\n'"$new_path_line"
+    fi
+    if [[ "$bashrc_new" != "$bashrc_old" ]]; then
+        printf '%s\n' "$bashrc_new" | run_user tee "$user_bashrc" >/dev/null \
+            || error_exit "Failed to update $user_bashrc"
+        log "Updated bun PATH in $user_bashrc"
+    fi
+
+    log "OpenCode setup completed for $target_user"
+}
+
+main "$@"

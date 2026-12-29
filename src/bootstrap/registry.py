@@ -307,6 +307,15 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "codex" / "setup-codex.ps1",
     ))
 
+    wsl_rocky9 = Software(
+        name="WSL Rocky 9",
+        configuration=True,
+        description="Provision Rocky Linux 9 WSL distro (idempotent, mirrored networking)",
+    ).depends_on(clash_verge).add_task(Task(
+        name="Setup Rocky 9 WSL",
+        script_path=project_root / "wsl-setup" / "rhel" / "setup-wsl.ps1",
+    ))
+
     # ------------------------------
     # Installation Order
     # (Add your new Software here!)
@@ -340,6 +349,7 @@ def register_software() -> list[Software]:
         opencode_skills,
         codex_setup,
         user_defined_skills,
+        wsl_rocky9,
     ]
 
     return INSTALL_ORDER

@@ -5,30 +5,42 @@
 ```
 wsl-setup/
 └── rhel/
-    ├── install-rocklinux.ps1    # 仅负责导入 WSL 镜像
-    ├── rockylinux-init.py       # 编排初始化流程
+    ├── setup-wsl.ps1            # Entrypoint (bootstrap + manual): precheck -> .wslconfig -> import -> init
+    ├── configure-wslconfig.ps1  # Idempotent merge of %USERPROFILE%\.wslconfig (memory/swap/mirrored/sparseVhd)
+    ├── install-rocklinux.ps1    # Import Rocky 9 WSL 2 image (checksum, os-release check, cleanup)
+    ├── rockylinux-init.py       # Idempotent orchestration; stages assets via tar over stdin (no /mnt)
     └── init-scirpts/
-        ├── common.sh            # 共享库（日志、错误处理、root检查）
-        ├── configure-wslconf.sh # 配置 /etc/wsl.conf（systemd + 禁用 Windows PATH）
-        ├── create-user.sh       # 创建默认用户（通过 CREATE_USER 环境变量）
-        ├── setup-clash.sh       # 配置 clash 代理函数
-        └── install-with-proxy.sh # 安装包（启用代理）
+        ├── common.sh            # Shared helpers (logging, error handling, root check)
+        ├── configure-wslconf.sh # Overwrite /etc/wsl.conf + podman shared mount systemd unit
+        ├── create-user.sh       # Create/converge default user (wheel + NOPASSWD sudo)
+        ├── setup-clash.sh       # Mirrored-only clashon/clashoff (127.0.0.1:7890)
+        ├── install-with-proxy.sh# Packages, crond, timezone, shared mount verification
+        ├── setup-dotfiles.sh    # Apply repo dotfiles scripts as target user
+        └── install-opencode.sh  # bun, OpenCode CLI, config, skills CLI and Matt Pocock skills
 ```
 
 ## Flow
 
-1. `install-rocklinux.ps1` - 下载并导入 Rocky Linux WSL 镜像
-2. `rockylinux-init.py` - 编排初始化：
-   - 复制 `init-scirpts/` 到 WSL `/tmp/init-scirpts`
-   - 按顺序调用脚本：
-     1. `configure-wslconf.sh`
-     2. `create-user.sh`
-     3. `setup-clash.sh`
-     4. `install-with-proxy.sh`
-   - 关闭 WSL 应用配置
+1. `setup-wsl.ps1` (also registered as the `WSL Rocky 9` bootstrap component)
+   - Pre-check: Windows 11 22H2+ (build >= 22621), WSL available, Clash listening on port 7890
+   - `configure-wslconfig.ps1 -Shutdown`: merges `.wslconfig`, runs `wsl --shutdown` only when changed
+2. `install-rocklinux.ps1`
+   - Checks whether the distro already exists before downloading
+   - Downloads to `.part` with `curl --fail`, verifies `CHECKSUM`, imports with `--version 2`
+   - Verifies `/etc/os-release` is Rocky Linux 9, then deletes the `.wsl` image
+3. `rockylinux-init.py`
+   - Stages `init-scirpts/`, dotfiles scripts and `opencode.jsonc` as a tar stream piped to
+     `wsl ... tar -xf -` (no `/mnt` usage)
+   - `configure-wslconf.sh` (`[boot] systemd=true`, `[interop] appendWindowsPath=false`,
+     `[user] default=<user>`, podman shared mount unit); terminates the distro only when `wsl.conf` changed
+   - `create-user.sh` -> `setup-clash.sh` -> `install-with-proxy.sh` -> `setup-dotfiles.sh` -> `install-opencode.sh`
+   - Verifies default user, systemd, `crond`, root mount propagation, OpenCode CLI and skills CLI versions
+   - Removes the staging directory
 
 ## Design Principles
 
-- **Python**: 仅做编排（复制文件、调用脚本），不含 bash 逻辑
-- **Bash**: 所有业务逻辑放在独立的 `.sh` 文件里
-- **共享**: `common.sh` 被其他脚本 source 复用
+- **Python**: orchestration only (distro checks, tar staging, invoking scripts)
+- **Bash**: all in-distro logic lives in standalone `.sh` files
+- **Shared**: `common.sh` is sourced by the other scripts
+- **No `/mnt`**: assets travel over stdin; WSL downloads bun/OpenCode/skills itself through the mirrored proxy
+- **Idempotent**: unchanged files are not rewritten and the distro is not restarted unnecessarily

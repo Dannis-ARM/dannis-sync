@@ -1,52 +1,76 @@
 #!/bin/bash
 # =============================================================================
-# Configure WSL /etc/wsl.conf to disable Windows PATH interop
-# Version: 1.3
+# Configure /etc/wsl.conf (systemd, interop, default user) and podman unit
 # =============================================================================
 
 . "$(dirname "$0")/common.sh"
 
+WSL_CONF="/etc/wsl.conf"
+SHARED_MOUNT_UNIT="/etc/systemd/system/wsl-shared-mount.service"
+
 configure_wsl_conf() {
-    local wsl_conf="/etc/wsl.conf"
-
-    log "Configuring WSL interop settings..."
-
-    # Backup if exists
-    if [[ -f "$wsl_conf" ]]; then
-        cp "$wsl_conf" "${wsl_conf}.bak.$(date +%Y%m%d%H%M%S)"
-        log "Backup created at ${wsl_conf}.bak.$(date +%Y%m%d%H%M%S)"
-    fi
-
-    # Write complete config
-    cat > "$wsl_conf" << 'WSL_CONF'
+    local target_user="${TARGET_USER:-admin_dannis}"
+    local desired
+    desired=$(cat <<EOF
 [boot]
 systemd=true
 
 [interop]
 enabled = true
 appendWindowsPath = false
-WSL_CONF
 
-    chmod 644 "$wsl_conf"
+[user]
+default = ${target_user}
+EOF
+)
 
-    log "WSL configuration updated successfully!"
-    log "  - boot.systemd = true"
-    log "  - interop.enabled = true (keeps Windows executable support)"
-    log "  - interop.appendWindowsPath = false (disables Windows PATH injection)"
-    log ""
-    log "NOTE: You need to shutdown WSL for changes to take effect:"
-    log "      From Windows (PowerShell/Command Prompt):"
-    log "        wsl --shutdown"
-    log "      Then restart your WSL distribution."
+    WSL_CONF_CHANGED=false
+    if [[ -f "$WSL_CONF" && "$(cat "$WSL_CONF")" == "$desired" ]]; then
+        log "wsl.conf already up to date"
+        return 0
+    fi
+
+    printf '%s\n' "$desired" > "$WSL_CONF" || error_exit "Failed to write $WSL_CONF"
+    chmod 644 "$WSL_CONF" || error_exit "Failed to chmod $WSL_CONF"
+    WSL_CONF_CHANGED=true
+    log "wsl.conf updated (systemd=true, appendWindowsPath=false, default=${target_user})"
+}
+
+configure_shared_mount_unit() {
+    local desired
+    desired=$(cat <<'EOF'
+[Unit]
+Description=Make root mount shared for rootless podman
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/mount --make-rshared /
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
+)
+
+    if [[ -f "$SHARED_MOUNT_UNIT" && "$(cat "$SHARED_MOUNT_UNIT")" == "$desired" ]]; then
+        log "shared mount unit already up to date"
+        return 0
+    fi
+
+    printf '%s\n' "$desired" > "$SHARED_MOUNT_UNIT" || error_exit "Failed to write $SHARED_MOUNT_UNIT"
+    chmod 644 "$SHARED_MOUNT_UNIT" || error_exit "Failed to chmod $SHARED_MOUNT_UNIT"
+    log "shared mount unit written to $SHARED_MOUNT_UNIT"
 }
 
 main() {
-    log "Starting WSL configuration..."
+    log "Configuring WSL..."
 
     check_root
     configure_wsl_conf
+    configure_shared_mount_unit
 
-    log "WSL configuration completed!"
+    echo "WSL_CONF_CHANGED=${WSL_CONF_CHANGED}"
 }
 
 main "$@"

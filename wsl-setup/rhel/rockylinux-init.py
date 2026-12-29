@@ -1,99 +1,320 @@
-"""Initialize WSL Rocky Linux distro with wsl.conf, user creation, and init-scripts."""
+"""Initialize a Rocky Linux 9 WSL distro idempotently (no /mnt usage)."""
 
 import argparse
+import io
+import json
 import os
+import shlex
 import subprocess
 import sys
+import tarfile
+import time
+import uuid
+from pathlib import Path
+
+STAGE_PREFIX = "/tmp/wsl-setup-stage"
+WAIT_SYSTEMD_TIMEOUT = 60
+
+
+def run(cmd: list[str], *, input_bytes: bytes | None = None, capture: bool = False,
+        check: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
+    """Run a Windows-side command, optionally piping stdin bytes to WSL."""
+    result = subprocess.run(
+        cmd,
+        input=input_bytes,
+        capture_output=capture,
+        env=env,
+    )
+    if check and result.returncode != 0:
+        if capture:
+            sys.stderr.write((result.stdout or b"").decode("utf-8", "replace"))
+            sys.stderr.write((result.stderr or b"").decode("utf-8", "replace"))
+        sys.exit(result.returncode)
+    return result
+
+
+def decode_wsl_output(data: bytes) -> str:
+    """Decode wsl.exe output that may be UTF-16LE with NUL/BOM characters."""
+    if not data:
+        return ""
+    text = None
+    if b"\x00" in data:
+        try:
+            text = data.decode("utf-16-le")
+        except UnicodeDecodeError:
+            text = None
+    if text is None:
+        for encoding in ("utf-8", "gbk"):
+            try:
+                text = data.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+    if text is None:
+        text = data.decode("utf-8", "replace")
+    return text.replace("\x00", "").replace("\ufeff", "")
+
+
+def list_distros() -> list[str]:
+    result = run(["wsl", "--list", "--quiet"], capture=True)
+    text = decode_wsl_output(result.stdout or b"")
+    return [line.strip() for line in text.splitlines() if line.strip()]
+
 
 def distro_exists(name: str) -> bool:
-    """Check if WSL distro exists."""
-    result = subprocess.run(
-        ["wsl", "--list", "--quiet"],
-        capture_output=True
+    return name in list_distros()
+
+
+def wsl_bash(distro: str, user: str, script: str, *, input_bytes: bytes | None = None,
+             capture: bool = False, env_vars: dict[str, str] | None = None,
+             check: bool = True) -> subprocess.CompletedProcess:
+    """Run a bash snippet inside WSL. Env vars are passed inline (no WSLENV)."""
+    assignments = ""
+    if env_vars:
+        assignments = " ".join(f"{k}={shlex.quote(v)}" for k, v in env_vars.items()) + " "
+    cmd = ["wsl", "-d", distro, "-u", user, "--", "bash", "-c", f"{assignments}{script}"]
+    return run(cmd, input_bytes=input_bytes, capture=capture, check=check)
+
+
+def read_repo_file(relative: str) -> bytes:
+    path = Path(__file__).resolve().parent.parent.parent / relative
+    if not path.is_file():
+        sys.exit(f"Error: required repo file not found: {path}")
+    return path.read_bytes()
+
+
+def load_versions() -> dict:
+    versions_path = Path(__file__).resolve().parent.parent.parent / "src" / "versions.json"
+    try:
+        return json.loads(versions_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        sys.exit(f"Error: cannot read {versions_path}: {exc}")
+
+
+def build_asset_tar() -> bytes:
+    """Build a tar stream of all files that must enter WSL (no /mnt)."""
+    script_dir = Path(__file__).resolve().parent
+    init_dir = script_dir / "init-scirpts"
+    assets: dict[str, tuple[Path, bytes | None]] = {}
+
+    for script in sorted(init_dir.glob("*.sh")):
+        assets[f"init-scirpts/{script.name}"] = (script, None)
+
+    dotfiles = {
+        "dotfiles/.bashrc-init.sh": "configs/unix-configs/.bashrc-init.sh",
+        "dotfiles/.vimrc-init.sh": "configs/unix-configs/.vimrc-init.sh",
+        "dotfiles/.tmux-init.sh": "configs/unix-configs/.tmux-init.sh",
+        "dotfiles/.gitconfig-init.sh": "configs/git-configs/.gitconfig-init.sh",
+    }
+    for arcname, relative in dotfiles.items():
+        assets[arcname] = (None, read_repo_file(relative))
+
+    assets["opencode/opencode.jsonc"] = (
+        None, read_repo_file("src/agents/opencode/configs/opencode.jsonc")
     )
-    if result.returncode != 0:
-        return False
-    # Try multiple encodings (utf-16-le is common on Windows)
-    for encoding in ["utf-16-le", "utf-8", "gbk"]:
-        try:
-            stdout = result.stdout.decode(encoding).rstrip("\0")
-            if name in stdout.splitlines():
-                return True
-        except UnicodeDecodeError:
-            continue
-    return False
+
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for arcname, (path, data) in assets.items():
+            payload = data if data is not None else path.read_bytes()
+            payload = payload.replace(b"\r\n", b"\n")
+            info = tarfile.TarInfo(name=arcname)
+            info.size = len(payload)
+            info.mode = 0o644
+            tar.addfile(info, io.BytesIO(payload))
+    return buffer.getvalue()
 
 
-def copy_to_wsl(distro: str, src_dir: str, dest: str):
-    """Copy a directory from Windows to WSL."""
-    # Convert Windows path to WSL path manually: C:\... -> /mnt/c/...
-    wsl_src = src_dir.replace("\\", "/")
-    if ":" in wsl_src:
-        drive, rest = wsl_src.split(":", 1)
-        wsl_src = f"/mnt/{drive.lower()}{rest}"
-
-    # Copy in WSL
-    subprocess.run(
-        ["wsl", "-d", distro, "-u", "root", "bash", "-c",
-         f"rm -rf {dest} && mkdir -p $(dirname {dest}) && cp -r {wsl_src} {dest}"],
-        check=True
+def stage_assets(distro: str) -> str:
+    """Create a per-run root-owned staging dir and unpack assets into it."""
+    tar_bytes = build_asset_tar()
+    stage_dir = f"{STAGE_PREFIX}-{uuid.uuid4().hex[:12]}"
+    wsl_bash(
+        distro,
+        "root",
+        f"mkdir -p {stage_dir} && chmod 755 {stage_dir} "
+        f"&& tar -xf - -C {stage_dir} && chmod +x {stage_dir}/init-scirpts/*.sh",
+        input_bytes=tar_bytes,
     )
+    print(f"event=assets_staged dir={stage_dir} files_bytes={len(tar_bytes)}")
+    return stage_dir
 
 
-def run_wsl_script(distro: str, script_path: str, user: str = "root", env: dict | None = None):
-    """Run a bash script in WSL by path."""
-    cmd = ["wsl", "-d", distro, "-u", user, "bash", script_path]
-    result = subprocess.run(cmd, env=env)
-    if result.returncode != 0:
-        sys.exit(result.returncode)
+def verify_rocky9(distro: str) -> str:
+    result = wsl_bash(distro, "root", "cat /etc/os-release", capture=True)
+    text = (result.stdout or b"").decode("utf-8", "replace")
+    fields = {}
+    for line in text.splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            fields[key.strip()] = value.strip().strip('"')
+    if fields.get("ID") != "rocky" or not fields.get("VERSION_ID", "").startswith("9"):
+        sys.exit(
+            f"Error: '{distro}' is not Rocky Linux 9 "
+            f"(ID={fields.get('ID')} VERSION_ID={fields.get('VERSION_ID')})"
+        )
+    return fields["VERSION_ID"]
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Initialize WSL Rocky Linux distro.")
+def verify_wsl2(distro: str) -> None:
+    result = run(["wsl", "--list", "--verbose"], capture=True)
+    text = decode_wsl_output(result.stdout or b"")
+    for line in text.splitlines():
+        tokens = line.split()
+        if tokens and tokens[0] == "*":
+            tokens = tokens[1:]
+        if len(tokens) >= 3 and tokens[0] == distro:
+            if tokens[2] != "2":
+                sys.exit(f"Error: '{distro}' is not WSL 2 (version={tokens[2]})")
+            return
+    sys.exit(f"Error: '{distro}' not found in wsl --list --verbose")
+
+
+def wait_for_systemd(distro: str) -> None:
+    deadline = time.time() + WAIT_SYSTEMD_TIMEOUT
+    last_state = "unknown"
+    while time.time() < deadline:
+        result = wsl_bash(
+            distro, "root", "systemctl is-system-running 2>/dev/null || true",
+            capture=True, check=False,
+        )
+        last_state = (result.stdout or b"").decode("utf-8", "replace").strip()
+        if last_state in ("running", "degraded"):
+            break
+        time.sleep(2)
+    if last_state not in ("running", "degraded"):
+        sys.exit(f"Error: systemd did not become ready (state={last_state})")
+    if last_state == "degraded":
+        failed = wsl_bash(distro, "root", "systemctl --failed --no-legend", capture=True)
+        print("event=systemd_degraded failed_units:")
+        print((failed.stdout or b"").decode("utf-8", "replace").strip())
+    print(f"event=systemd_state state={last_state}")
+
+
+def verify_all(distro: str, user: str, opencode_version: str) -> None:
+    default_user = run(["wsl", "-d", distro, "--", "whoami"], capture=True)
+    actual_user = (default_user.stdout or b"").decode("utf-8", "replace").strip()
+    if actual_user != user:
+        sys.exit(f"Error: default user verification failed (expected {user!r}, got {actual_user!r})")
+    print(f"event=verified check=default_user value={actual_user}")
+
+    checks = [
+        ("crond_enabled", "systemctl is-enabled crond", "enabled"),
+        ("crond_active", "systemctl is-active crond", "active"),
+        ("shared_mount", "findmnt -no PROPAGATION /", "shared"),
+    ]
+    for name, command, expected in checks:
+        result = wsl_bash(distro, user, command, capture=True)
+        actual = (result.stdout or b"").decode("utf-8", "replace").strip()
+        if actual != expected:
+            sys.exit(f"Error: verification '{name}' failed (expected {expected!r}, got {actual!r})")
+        print(f"event=verified check={name} value={actual}")
+
+    result = wsl_bash(
+        distro, user,
+        "test -x ~/.bun/bin/opencode && ~/.bun/bin/opencode --version",
+        capture=True,
+    )
+    actual = (result.stdout or b"").decode("utf-8", "replace").strip()
+    if opencode_version not in actual:
+        sys.exit(
+            f"Error: opencode version mismatch (expected {opencode_version}, got {actual!r})"
+        )
+    print(f"event=verified check=opencode_version value={actual}")
+
+    result = wsl_bash(
+        distro, user,
+        "test -x ~/.bun/bin/skills && ~/.bun/bin/bun ~/.bun/bin/skills --version",
+        capture=True,
+    )
+    print(f"event=verified check=skills_cli value={(result.stdout or b'').decode('utf-8', 'replace').strip()}")
+
+    # Rootless podman bind mount smoke test (image is cached after first run; pull uses proxy)
+    test_cmd = (
+        ". /usr/local/bin/clash-proxy.sh && clashon >/dev/null && "
+        "podman run --rm -v /etc/hostname:/data/hostname:ro alpine cat /data/hostname"
+    )
+    result = wsl_bash(distro, user, test_cmd, capture=True)
+    container_hostname = (result.stdout or b"").decode("utf-8", "replace").strip().splitlines()[-1] \
+        if (result.stdout or b"").strip() else ""
+    host_hostname = wsl_bash(distro, user, "cat /etc/hostname", capture=True)
+    expected_hostname = (host_hostname.stdout or b"").decode("utf-8", "replace").strip()
+    if not container_hostname or container_hostname != expected_hostname:
+        sys.exit(
+            f"Error: rootless podman bind mount test failed "
+            f"(got {container_hostname!r}, expected {expected_hostname!r})"
+        )
+    print(f"event=verified check=podman_rootless_bind value={container_hostname}")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Initialize WSL Rocky Linux 9 distro.")
     parser.add_argument("-d", "--distro", default="Rocky-9", help="Distro name (default: Rocky-9)")
-    parser.add_argument("-u", "--user", default="admin_dannis", help="Default user (default: admin_dannis)")
+    parser.add_argument("-u", "--user", default="admin_dannis",
+                        help="Default user (default: admin_dannis)")
     args = parser.parse_args()
 
-    # Check distro exists
     if not distro_exists(args.distro):
-        print(f"Error: Distro '{args.distro}' not found.", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(f"Error: distro '{args.distro}' not found.")
+    verify_wsl2(args.distro)
+    rocky_version = verify_rocky9(args.distro)
+    print(f"event=init_start distro={args.distro} rocky={rocky_version} user={args.user}")
 
-    print(f"Initializing {args.distro}...")
+    versions = load_versions()
+    opencode_version = versions.get("opencode-cli")
+    skills_version = versions.get("skills")
+    if not opencode_version or not skills_version:
+        sys.exit("Error: 'opencode-cli' or 'skills' missing in src/versions.json")
 
-    # Copy init-scripts to WSL
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    init_src = os.path.join(script_dir, "init-scirpts")
-    init_dest = "/tmp/init-scirpts"
-    print(f"Copying {init_src} to {args.distro}:{init_dest}...")
-    copy_to_wsl(args.distro, init_src, init_dest)
+    stage_dir = None
+    try:
+        stage_dir = stage_assets(args.distro)
+        stage_env = {"STAGE_DIR": stage_dir}
 
-    # Step 1: Configure wsl.conf (systemd + disable Windows PATH)
-    print("Configuring wsl.conf...")
-    run_wsl_script(args.distro, f"{init_dest}/configure-wslconf.sh")
+        # 1. /etc/wsl.conf (systemd, interop, default user) + podman shared mount unit
+        result = wsl_bash(
+            args.distro, "root", f"{stage_dir}/init-scirpts/configure-wslconf.sh",
+            capture=True, env_vars={"TARGET_USER": args.user},
+        )
+        output = (result.stdout or b"").decode("utf-8", "replace")
+        print(output, end="")
+        changed = "WSL_CONF_CHANGED=true" in output
+        if changed:
+            print("event=wsl_terminate reason=wsl_conf_changed")
+            run(["wsl", "-t", args.distro])
+        wait_for_systemd(args.distro)
 
-    # Step 2: Create default user
-    print(f"Creating user {args.user}...")
-    env = os.environ.copy()
-    env["WSLENV"] = "CREATE_USER"
-    env["CREATE_USER"] = args.user
-    run_wsl_script(args.distro, f"{init_dest}/create-user.sh", env=env)
+        # 2. Default user (wheel + sudoers)
+        wsl_bash(args.distro, "root",
+                 f"{stage_dir}/init-scirpts/create-user.sh {shlex.quote(args.user)}")
 
-    # Step 3: Setup clash proxy functions
-    print("Setting up clash proxy functions...")
-    run_wsl_script(args.distro, f"{init_dest}/setup-clash.sh")
+        # 3. clashon/clashoff (mirrored only)
+        wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/setup-clash.sh",
+                 env_vars={"TARGET_USER": args.user})
 
-    # Step 4: Install packages (with proxy enabled)
-    print("Installing packages...")
-    run_wsl_script(args.distro, f"{init_dest}/install-with-proxy.sh")
+        # 4. Packages + system services (crond, podman shared mount)
+        wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/install-with-proxy.sh")
 
-    # Step 5: Shutdown to apply wsl.conf changes
-    print("Shutting down distro to apply wsl.conf...")
-    subprocess.run(["wsl", "-t", args.distro], check=False)
-    subprocess.run(["wsl", "--manage", args.distro, "--set-default-user", args.user], check=False)
+        # 5. Dotfiles (repo is source of truth)
+        wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/setup-dotfiles.sh",
+                 env_vars={"TARGET_USER": args.user, **stage_env})
 
-    print("\nDone!")
-    print(f"Use 'wsl -d {args.distro}' to start.")
+        # 6. OpenCode (bun + CLI + config + skills)
+        wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/install-opencode.sh",
+                 env_vars={
+                     "TARGET_USER": args.user,
+                     **stage_env,
+                     "OPENCODE_CLI_VERSION": opencode_version,
+                     "SKILLS_VERSION": skills_version,
+                 })
+
+        # 7. Verify
+        verify_all(args.distro, args.user, opencode_version)
+    finally:
+        if stage_dir:
+            wsl_bash(args.distro, "root", f"rm -rf {shlex.quote(stage_dir)}", check=False)
+
+    print(f"event=init_complete distro={args.distro} user={args.user}")
 
 
 if __name__ == "__main__":
