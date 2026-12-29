@@ -58,5 +58,5 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Done! Distro '$DistroName' imported."
-Write-Host "Next step: run .\rockylinux-init.ps1 to initialize."
+Write-Host "Next step: run .\rockylinux-init.py to initialize."
 wsl --list --verbose
