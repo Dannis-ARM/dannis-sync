@@ -19,15 +19,23 @@ foreach ($skill in $skills) {
         }
     }
 }
-$agents = Join-Path $env:USERPROFILE '.codex/AGENTS.md'
-$exists = Test-Path -LiteralPath $agents -PathType Leaf
-if (-not $exists -or -not (Select-String -LiteralPath $agents -Pattern '^## External Agent Delegation\s*$' -Quiet)) {
-    $rule = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'external-agent-delegation.md') -Raw
-    $null = New-Item -ItemType Directory -Path (Split-Path $agents) -Force
-    if ($exists) { $rule = "`n`n$rule" }
-    Add-Content -LiteralPath $agents -Value $rule -NoNewline
-    Write-Host 'event=external_agent_delegation_configured'
-    $changed = $true
+function Add-DelegationRule {
+    param(
+        [Parameter(Mandatory = $true)][string]$AgentsPath,
+        [Parameter(Mandatory = $true)][string]$FragmentPath
+    )
+    $exists = Test-Path -LiteralPath $AgentsPath -PathType Leaf
+    if (-not $exists -or -not (Select-String -LiteralPath $AgentsPath -Pattern '^## External Agent Delegation\s*$' -Quiet)) {
+        $rule = Get-Content -LiteralPath $FragmentPath -Raw
+        $null = New-Item -ItemType Directory -Path (Split-Path $AgentsPath) -Force
+        if ($exists) { $rule = "`n`n$rule" }
+        Add-Content -LiteralPath $AgentsPath -Value $rule -NoNewline
+        Write-Host "event=external_agent_delegation_configured file=$AgentsPath"
+        $script:changed = $true
+    }
 }
+
+Add-DelegationRule -AgentsPath (Join-Path $env:USERPROFILE '.codex/AGENTS.md') -FragmentPath (Join-Path $PSScriptRoot 'external-agent-delegation.md')
+Add-DelegationRule -AgentsPath (Join-Path $env:USERPROFILE '.config/opencode/AGENTS.md') -FragmentPath (Join-Path $PSScriptRoot 'external-agent-delegation-opencode.md')
 if ($changed) { Write-Output 'BOOTSTRAP_STATUS=configured' }
 else { Write-Output 'BOOTSTRAP_STATUS=already-configured' }
