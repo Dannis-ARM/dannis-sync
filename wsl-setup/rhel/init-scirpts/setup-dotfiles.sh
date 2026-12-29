@@ -5,6 +5,47 @@
 
 . "$(dirname "$0")/common.sh"
 
+GIT_INCLUDE_PATH="~/.config/git-configs/.gitconfig"
+
+deploy_git_config() {
+    local target_user="$1"
+    local user_home="$2"
+    local stage_dir="$3"
+
+    local src="$stage_dir/dotfiles/.gitconfig"
+    if [[ ! -f "$src" ]]; then
+        error_exit "Staged Git config not found: $src"
+    fi
+
+    local config_dir="$user_home/.config/git-configs"
+    local dst="$config_dir/.gitconfig"
+    local changed=false
+
+    install -d -o "$target_user" -g "$target_user" -m 755 "$config_dir"
+    if [[ ! -f "$dst" ]] || ! cmp -s "$src" "$dst"; then
+        install -o "$target_user" -g "$target_user" -m 644 "$src" "$dst"
+        changed=true
+        log "Deployed shared Git config to $dst"
+    fi
+
+    local current
+    current=$(runuser -u "$target_user" -- env HOME="$user_home" \
+        git config --global --get-all include.path 2>/dev/null || true)
+    if [[ "$current" != "$GIT_INCLUDE_PATH" ]]; then
+        runuser -u "$target_user" -- env HOME="$user_home" \
+            git config --global --replace-all include.path "$GIT_INCLUDE_PATH" \
+            || error_exit "Failed to set include.path for $target_user"
+        changed=true
+        log "Registered Git include.path: $GIT_INCLUDE_PATH"
+    fi
+
+    if [[ "$changed" == true ]]; then
+        log "Git config deployed for $target_user"
+    else
+        log "Git config already up to date for $target_user"
+    fi
+}
+
 main() {
     check_root
 
@@ -16,7 +57,7 @@ main() {
         error_exit "Home directory not found for user $target_user"
     fi
 
-    local scripts=(".bashrc-init.sh" ".vimrc-init.sh" ".tmux-init.sh" ".gitconfig-init.sh")
+    local scripts=(".bashrc-init.sh" ".vimrc-init.sh" ".tmux-init.sh")
     for script in "${scripts[@]}"; do
         local script_path="$stage_dir/dotfiles/$script"
         if [[ ! -f "$script_path" ]]; then
@@ -26,6 +67,8 @@ main() {
         runuser -u "$target_user" -- bash -c 'cd "$1" && bash "$2"' _ "$user_home" "$script_path" \
             || error_exit "Failed to apply $script for $target_user"
     done
+
+    deploy_git_config "$target_user" "$user_home" "$stage_dir"
 
     if ! runuser -u "$target_user" -- bash -c 'command -v code >/dev/null 2>&1'; then
         warn "code not found in WSL; git difftool (vscode) will not work until VS Code Remote-WSL is connected"

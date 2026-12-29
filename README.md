@@ -72,7 +72,7 @@ bwsw get API --fuzzy --project Development
 The JSON response includes a `matches` array with each secret's key, project ID and value. When `--project` is supplied, the matching project name is included too. Runtime errors also return JSON on standard output; a lookup with no matches exits with status 1.
 
 ### ⚙️ System Configurations
-- Git configurations ([configs/git-configs/](configs/git-configs/))
+- Git configurations ([configs/git-configs/](configs/git-configs/)) — shared `.gitconfig` deployed to `~/.config/git-configs/.gitconfig` and included from `~/.gitconfig` by Windows bootstrap and WSL setup
 - Unix-style configs (bashrc, tmux, vimrc) ([configs/unix-configs/](configs/unix-configs/))
 - Vimium-C config ([configs/vimium-c.conf](configs/vimium-c.conf))
 
@@ -80,7 +80,7 @@ The JSON response includes a `matches` array with each secret's key, project ID 
 
 The table ends with a separated **Overall** row: its status is `All successful`, `Partially successful`, or `Failed` based on component results. Disabled components are excluded; skipped dependencies count as unsuccessful. If there are no enabled components, it shows `Not run`. Its duration measures the full bootstrap run, including proxy detection, component setup, utility deployment, agent sync, VSCode sync and any interactive waiting, rather than the sum of component durations.
 
-Bootstrap reports each **Component**, its **Status**, and **Duration**. `Installed` / `Already installed` describe software installation; `Configured` / `Already configured` distinguish applied changes from checks that require no changes. Duration includes checks and process startup: values below one second use milliseconds (`420ms`, or `<1ms` for tiny nonzero checks); longer steps use seconds (`1.2s`). Configuration scripts report `BOOTSTRAP_STATUS=configured` or `BOOTSTRAP_STATUS=already-configured`; multi-task components count as unchanged only when every task explicitly reports no changes. In verbose mode, configuration output is displayed after each task completes so status collection works in both modes; installation output still streams.
+Bootstrap reports each **Component**, its **Status**, and **Duration**. `Installed` / `Already installed` describe software installation; `Configured` / `Already configured` distinguish applied changes from checks that require no changes. Duration includes checks and process startup: values below one second use milliseconds (`420ms`, or `<1ms` for tiny nonzero checks); longer steps use seconds (`1.2s`). Configuration scripts report `BOOTSTRAP_STATUS=configured` or `BOOTSTRAP_STATUS=already-configured`; multi-task components count as unchanged only when every task explicitly reports no changes. In verbose mode, non-marker script output is streamed live as it arrives. Long-running scripts can emit `BOOTSTRAP_STEP_START` / `BOOTSTRAP_STEP_DONE` / `BOOTSTRAP_STEP_FAILED` progress markers (when `BOOTSTRAP_STREAM=1`), which bootstrap renders as indented sub-steps with their own durations; the WSL provisioning phases use both separate Tasks and these sub-steps.
 
 ### Prerequisites
 - Python 3.10+

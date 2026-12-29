@@ -67,6 +67,15 @@ def register_software() -> list[Software]:
         script_path=src_dir / "tools" / "scoop" / "configure-scoop-proxy.ps1",
     ))
 
+    git_config = Software(
+        name="Git Config",
+        configuration=True,
+        description="Deploy shared .gitconfig and include it via include.path",
+    ).add_task(Task(
+        name="Deploy Git config",
+        script_path=src_dir / "tools" / "git" / "setup-git-config.ps1",
+    ))
+
     # ------------------------------
     # SDKs
     # ------------------------------
@@ -307,13 +316,26 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "codex" / "setup-codex.ps1",
     ))
 
+    wsl_dir = project_root / "wsl-setup" / "rhel"
     wsl_rocky9 = Software(
         name="WSL Rocky 9",
         configuration=True,
         description="Provision Rocky Linux 9 WSL distro (idempotent, mirrored networking)",
     ).depends_on(clash_verge).add_task(Task(
-        name="Setup Rocky 9 WSL",
-        script_path=project_root / "wsl-setup" / "rhel" / "setup-wsl.ps1",
+        name="Check WSL prerequisites",
+        script_path=wsl_dir / "check-wsl-prereqs.ps1",
+    )).add_task(Task(
+        name="Configure .wslconfig",
+        script_path=wsl_dir / "setup-wslconfig.ps1",
+    )).add_task(Task(
+        name="Install Rocky 9 WSL image",
+        script_path=wsl_dir / "install-rocklinux.ps1",
+    )).add_task(Task(
+        name="Set default WSL distro",
+        script_path=wsl_dir / "set-wsl-default.ps1",
+    )).add_task(Task(
+        name="Initialize Rocky 9 WSL",
+        script_path=wsl_dir / "init-wsl.ps1",
     ))
 
     # ------------------------------
@@ -324,6 +346,7 @@ def register_software() -> list[Software]:
     INSTALL_ORDER = [
         scoop,
         scoop_proxy,
+        git_config,
         # SDKs
         java,
         python_uv,

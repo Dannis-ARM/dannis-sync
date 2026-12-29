@@ -1,0 +1,100 @@
+# --- User Profile ---
+[user]
+    name = Dannis
+    email = hzzhanyuyang@gmail.com
+
+# --- Core Settings ---
+[init]
+    defaultBranch = main
+
+[core]
+    pager = less -R -F -X -S
+
+[column]
+    ui = auto
+
+[branch]
+    sort = -committerdate
+
+[help]
+    autocorrect = prompt
+
+# --- Remote Operations ---
+[fetch]
+    prune = true
+
+[push]
+    default = simple
+    autoSetupRemote = true
+
+[pull]
+    rebase = true
+
+# --- Rebase & Merge ---
+[rebase]
+    autoStash = true
+
+[rerere]
+    enabled = true
+
+[merge]
+    tool = vscode
+    conflictStyle = zdiff3
+
+# --- Diff Settings ---
+[diff]
+    algorithm = histogram
+    tool = vscode
+
+[color "diff"]
+    meta = yellow bold
+    frag = magenta bold
+    old = red bold
+    new = green bold
+    commit = yellow bold
+
+# --- VS Code Integration ---
+[difftool]
+    prompt = false
+
+[difftool "vscode"]
+    cmd = code --wait --diff "$LOCAL" "$REMOTE"
+
+[mergetool "vscode"]
+    cmd = code --wait --merge "$REMOTE" "$LOCAL" "$BASE" "$MERGED"
+
+# --- Proxy (shared: all managed machines use Clash on 127.0.0.1:7890) ---
+[http]
+    proxy = http://127.0.0.1:7890
+
+# --- Aliases ---
+[alias]
+    # Basic operations
+    st = status -sb
+    co = checkout
+    br = branch
+    mg = merge
+    cm = commit
+    cmm = commit -m
+    cp = cherry-pick
+    sw = switch
+    rb = rebase
+    rbi = rebase -i
+    pr = pull --rebase
+    last = log -1 HEAD
+    mt = mergetool
+
+    # Diff operations
+    ds = diff --staged
+    dt = difftool -y
+    df = diff --color-words
+
+    # Log operations
+    lg = "log --abbrev-commit --graph --pretty=tformat:'%Cred%h%Creset -%C(auto)%d%Creset %s %Cgreen(%cr) %Cblue%an'"
+    latest = for-each-ref --sort=-committerdate --format=\"%(committername)@%(refname:short) [%(committerdate:short)] %(subject)\"
+
+    # Worktree operations
+    wt = worktree
+    wtl = worktree list
+    wta = worktree add
+    wtr = worktree remove

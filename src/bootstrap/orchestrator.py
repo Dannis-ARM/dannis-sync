@@ -37,25 +37,54 @@ class BootstrapOrchestrator:
 
     @staticmethod
     def _task_label(task: Task) -> str:
+        if task.name:
+            return task.name
         if task.command is not None:
             return " ".join(task.command)
-        if task.action is not None:
-            return task.name
         return task.script_path.name
 
     def _run_task(self, task: Task, configuration: bool = False) -> str | None:
-        """Run a single Task, emitting its duration and success/failure."""
+        """Run a single Task, emitting its duration and success/failure.
+
+        Script/command output is streamed through a line handler when an event
+        callback is attached. BOOTSTRAP_STEP_START/DONE/FAILED markers emitted
+        by child scripts become live sub-step events with their own durations.
+        """
         label = self._task_label(task)
         start = time.perf_counter()
         output = None
+        step_starts: dict[str, float] = {}
+        streamed = self.on_event is not None and task.action is None
+
+        def on_line(line: str) -> None:
+            if line.startswith("BOOTSTRAP_STEP_START "):
+                step = line.removeprefix("BOOTSTRAP_STEP_START ").strip()
+                step_starts[step] = time.perf_counter()
+                self._emit("step_start", label=step)
+            elif line.startswith("BOOTSTRAP_STEP_DONE "):
+                step = line.removeprefix("BOOTSTRAP_STEP_DONE ").strip()
+                step_start = step_starts.pop(step, None)
+                elapsed = time.perf_counter() - step_start if step_start is not None else 0.0
+                self._emit("step_done", label=step, elapsed=elapsed)
+            elif line.startswith("BOOTSTRAP_STEP_FAILED "):
+                step = line.removeprefix("BOOTSTRAP_STEP_FAILED ").strip()
+                step_start = step_starts.pop(step, None)
+                elapsed = time.perf_counter() - step_start if step_start is not None else 0.0
+                self._emit("step_failed", label=step, elapsed=elapsed)
+            elif runner._VERBOSE:
+                print(line)
+
+        stream_kwargs = {"on_line": on_line} if streamed else {}
         try:
             if task.command is not None:
-                output = run_command(task.command, capture_output=True if configuration else None)
+                output = run_command(task.command, capture_output=True if configuration else None,
+                                     **stream_kwargs)
             elif task.action is not None:
                 output = task.action()
             else:
-                output = run_script(task.script_path, capture_output=True if configuration else None)
-            if runner._VERBOSE and output:
+                output = run_script(task.script_path, capture_output=True if configuration else None,
+                                    **stream_kwargs)
+            if runner._VERBOSE and output and not streamed:
                 print(output, end="" if output.endswith("\n") else "\n")
         except Exception:
             elapsed = time.perf_counter() - start

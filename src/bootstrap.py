@@ -83,6 +83,12 @@ def _make_event_handler():
             console.print(f"  [green]✓[/green] {data['label']} {STATUS_STYLE.get(data.get('status'), '')} [dim]({format_duration(data['elapsed'])})[/dim]")
         elif event == "task_failed":
             console.print(f"  [red]✗[/red] {data['label']} [dim]({format_duration(data['elapsed'])})[/dim]")
+        elif event == "step_start":
+            console.print(f"    [cyan]→[/cyan] [dim]{data['label']}[/dim]")
+        elif event == "step_done":
+            console.print(f"    [green]✓[/green] {data['label']} [dim]({format_duration(data['elapsed'])})[/dim]")
+        elif event == "step_failed":
+            console.print(f"    [red]✗[/red] {data['label']} [dim]({format_duration(data['elapsed'])})[/dim]")
         elif event == "software_already_installed":
             console.print(f"  {STATUS_STYLE[data.get('status', 'already-installed')]} [dim]({format_duration(data['elapsed'])})[/dim]")
         elif event == "software_failed":

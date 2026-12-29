@@ -70,13 +70,13 @@ sparseVhd=true
 | 包脚本 | 检查 `/run/systemd/system` 用 `-d`；移除例行 `dnf autoremove`；`crond` 必须 `is-enabled` 且 `is-active`，失败即报错；在干净镜像验证 CRB/EPEL 与 `curl-minimal` 兼容 |
 | opencode | WSL 装 bun + `@opencode/cli@2.6.6`（包名已确认；版本读 `src/versions.json` 的 `opencode-cli` 键），以 `admin_dannis` 安装，显式处理本次执行及新 shell 的 PATH |
 | opencode 配置 | 传入 `src/agents/opencode/configs/opencode.jsonc`；skills 由 WSL 内安装 skills CLI 后联网拉取（`skills add mattpocock/skills -a opencode -g -y`，走代理）；不拷 `auth.json`/`service.json` |
-| dotfiles | 通过 stdin 暂存脚本后在目标用户 Linux home 执行 `configs/unix-configs/{.bashrc,.vimrc,.tmux}-init.sh` 和 `configs/git-configs/.gitconfig-init.sh`；**仓库为准，直接覆盖，不备份**（内容相同自然幂等）；difftool 仅在 `code` 可用时设置 |
+| dotfiles | 通过 stdin 暂存脚本后在目标用户 Linux home 执行 `configs/unix-configs/{.bashrc,.vimrc,.tmux}-init.sh`；Git 配置部署 `configs/git-configs/.gitconfig` 到 `~/.config/git-configs/.gitconfig` 并用 `git config --global --replace-all include.path` 引入；**仓库为准，直接覆盖，不备份**（内容相同自然幂等）；difftool 仅在 `code` 可用时设置 |
 | podman | 安装并启用 systemd oneshot unit 执行 `mount --make-rshared /`（`wsl.conf` 无对应配置项）；验证 `findmnt` 传播属性，并以 `admin_dannis` 实际运行带 bind mount 的 rootless 测试容器 |
 
 ### 文件传输（无 `/mnt`）
 
 - `rockylinux-init.py` 不读取 `/mnt/<盘符>`，也不依赖路径映射
-- 需要传入 WSL 的资产只有：`init-scirpts/*.sh`、4 个 dotfiles 脚本、`src/agents/opencode/configs/opencode.jsonc`（约 13 个文件）；在 Windows 侧打包为 tar 字节流，经 `wsl -d <distro> -u root bash -c 'tar -xf - -C <dest>'` 的 stdin 写入 `/tmp/wsl-setup-stage/`
+- 需要传入 WSL 的资产只有：`init-scirpts/*.sh`、3 个 dotfiles 脚本、共享 `.gitconfig`、`src/agents/opencode/configs/opencode.jsonc`（约 13 个文件）；在 Windows 侧打包为 tar 字节流，经 `wsl -d <distro> -u root bash -c 'tar -xf - -C <dest>'` 的 stdin 写入 `/tmp/wsl-setup-stage/`
 - bun、`@opencode/cli`、skills CLI 及 Matt Pocock skills 均由 WSL 内联网下载（走代理），不通过 tar 传入，也不 git clone 仓库
 - 支持含空格路径；结束时清理暂存目录
 

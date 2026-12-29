@@ -10,10 +10,31 @@ import sys
 import tarfile
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 STAGE_PREFIX = "/tmp/wsl-setup-stage"
 WAIT_SYSTEMD_TIMEOUT = 60
+BOOTSTRAP_STREAM = os.environ.get("BOOTSTRAP_STREAM") == "1"
+
+
+def _emit_step(kind: str, label: str) -> None:
+    """Emit a bootstrap sub-step marker; ignored unless run by the bootstrap UI."""
+    if BOOTSTRAP_STREAM:
+        print(f"BOOTSTRAP_STEP_{kind} {label}", flush=True)
+
+
+@contextmanager
+def step(label: str):
+    """Report a sub-step start/completion (or failure) to the bootstrap UI."""
+    _emit_step("START", label)
+    try:
+        yield
+    except BaseException:
+        _emit_step("FAILED", label)
+        raise
+    else:
+        _emit_step("DONE", label)
 
 
 def run(cmd: list[str], *, input_bytes: bytes | None = None, capture: bool = False,
@@ -104,7 +125,7 @@ def build_asset_tar() -> bytes:
         "dotfiles/.bashrc-init.sh": "configs/unix-configs/.bashrc-init.sh",
         "dotfiles/.vimrc-init.sh": "configs/unix-configs/.vimrc-init.sh",
         "dotfiles/.tmux-init.sh": "configs/unix-configs/.tmux-init.sh",
-        "dotfiles/.gitconfig-init.sh": "configs/git-configs/.gitconfig-init.sh",
+        "dotfiles/.gitconfig": "configs/git-configs/.gitconfig",
     }
     for arcname, relative in dotfiles.items():
         assets[arcname] = (None, read_repo_file(relative))
@@ -268,48 +289,56 @@ def main() -> None:
 
     stage_dir = None
     try:
-        stage_dir = stage_assets(args.distro)
+        with step("Stage WSL assets"):
+            stage_dir = stage_assets(args.distro)
         stage_env = {"STAGE_DIR": stage_dir}
 
         # 1. /etc/wsl.conf (systemd, interop, default user) + podman shared mount unit
-        result = wsl_bash(
-            args.distro, "root", f"{stage_dir}/init-scirpts/configure-wslconf.sh",
-            capture=True, env_vars={"TARGET_USER": args.user},
-        )
-        output = (result.stdout or b"").decode("utf-8", "replace")
-        print(output, end="")
-        changed = "WSL_CONF_CHANGED=true" in output
-        if changed:
-            print("event=wsl_terminate reason=wsl_conf_changed")
-            run(["wsl", "-t", args.distro])
-        wait_for_systemd(args.distro)
+        with step("Configure wsl.conf"):
+            result = wsl_bash(
+                args.distro, "root", f"{stage_dir}/init-scirpts/configure-wslconf.sh",
+                capture=True, env_vars={"TARGET_USER": args.user},
+            )
+            output = (result.stdout or b"").decode("utf-8", "replace")
+            print(output, end="")
+            changed = "WSL_CONF_CHANGED=true" in output
+            if changed:
+                print("event=wsl_terminate reason=wsl_conf_changed")
+                run(["wsl", "-t", args.distro])
+            wait_for_systemd(args.distro)
 
         # 2. Default user (wheel + sudoers)
-        wsl_bash(args.distro, "root",
-                 f"{stage_dir}/init-scirpts/create-user.sh {shlex.quote(args.user)}")
+        with step("Create default user"):
+            wsl_bash(args.distro, "root",
+                     f"{stage_dir}/init-scirpts/create-user.sh {shlex.quote(args.user)}")
 
         # 3. clashon/clashoff (mirrored only)
-        wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/setup-clash.sh",
-                 env_vars={"TARGET_USER": args.user})
+        with step("Configure clash proxy"):
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/setup-clash.sh",
+                     env_vars={"TARGET_USER": args.user})
 
         # 4. Packages + system services (crond, podman shared mount)
-        wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/install-with-proxy.sh")
+        with step("Install packages"):
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/install-with-proxy.sh")
 
         # 5. Dotfiles (repo is source of truth)
-        wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/setup-dotfiles.sh",
-                 env_vars={"TARGET_USER": args.user, **stage_env})
+        with step("Deploy dotfiles"):
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/setup-dotfiles.sh",
+                     env_vars={"TARGET_USER": args.user, **stage_env})
 
         # 6. OpenCode (bun + CLI + config + skills)
-        wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/install-opencode.sh",
-                 env_vars={
-                     "TARGET_USER": args.user,
-                     **stage_env,
-                     "OPENCODE_CLI_VERSION": opencode_version,
-                     "SKILLS_VERSION": skills_version,
-                 })
+        with step("Install OpenCode"):
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/install-opencode.sh",
+                     env_vars={
+                         "TARGET_USER": args.user,
+                         **stage_env,
+                         "OPENCODE_CLI_VERSION": opencode_version,
+                         "SKILLS_VERSION": skills_version,
+                     })
 
         # 7. Verify
-        verify_all(args.distro, args.user, opencode_version)
+        with step("Verify WSL setup"):
+            verify_all(args.distro, args.user, opencode_version)
     finally:
         if stage_dir:
             wsl_bash(args.distro, "root", f"rm -rf {shlex.quote(stage_dir)}", check=False)

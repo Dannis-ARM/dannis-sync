@@ -52,6 +52,56 @@ def test_script_status_capture(monkeypatch):
     assert BootstrapOrchestrator([component]).run()[0].status == "already-configured"
 
 
+def test_streaming_substeps_emit_events(monkeypatch):
+    from bootstrap import runner
+    monkeypatch.setattr(runner, "_VERBOSE", False)
+
+    def run_script(path, capture_output, on_line=None):
+        assert capture_output is True and on_line is not None
+        for line in (
+            "BOOTSTRAP_STEP_START Install packages",
+            "package output",
+            "BOOTSTRAP_STEP_DONE Install packages",
+            "BOOTSTRAP_STATUS=configured",
+        ):
+            on_line(line)
+        return "BOOTSTRAP_STEP_START Install packages\nBOOTSTRAP_STEP_DONE Install packages\nBOOTSTRAP_STATUS=configured\n"
+
+    monkeypatch.setattr("bootstrap.orchestrator.run_script", run_script)
+    events = []
+    component = Software(name="Config", configuration=True).add_task(
+        Task(name="Init", script_path=Path("init.ps1")))
+    outcomes = BootstrapOrchestrator(
+        [component], on_event=lambda event, data: events.append((event, data))
+    ).run()
+    assert outcomes[0].status == "configured"
+    step_events = [(e, d) for e, d in events if e.startswith("step_")]
+    assert [e for e, _ in step_events] == ["step_start", "step_done"]
+    assert step_events[1][1]["label"] == "Install packages"
+    assert step_events[1][1]["elapsed"] >= 0
+
+
+def test_streaming_substep_failure_emits_event(monkeypatch):
+    from bootstrap import runner
+    from bootstrap.runner import ScriptRunnerError
+    monkeypatch.setattr(runner, "_VERBOSE", False)
+
+    def run_script(path, capture_output, on_line=None):
+        on_line("BOOTSTRAP_STEP_START Install packages")
+        on_line("BOOTSTRAP_STEP_FAILED Install packages")
+        raise ScriptRunnerError("failed")
+
+    monkeypatch.setattr("bootstrap.orchestrator.run_script", run_script)
+    events = []
+    component = Software(name="Config", configuration=True).add_task(
+        Task(name="Init", script_path=Path("init.ps1")))
+    outcomes = BootstrapOrchestrator(
+        [component], on_event=lambda event, data: events.append((event, data))
+    ).run()
+    assert outcomes[0].status == "failed"
+    assert any(e == "step_failed" and d["label"] == "Install packages" for e, d in events)
+
+
 @pytest.mark.parametrize("elapsed,expected", [(8.4, "8.4s"), (0.42, "420ms")])
 def test_summary_headers_and_statuses(elapsed, expected):
     main = load_main()
