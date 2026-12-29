@@ -301,7 +301,7 @@ def register_software() -> list[Software]:
     codex_setup = Software(
         name="Codex Setup",
         description="Codex CLI, proxy configuration and skills plugins",
-        pre_check=check_file(r"%LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe"),
+        pre_check=check_command("codex"),
     ).add_task(Task(
         name="Set up Codex CLI, proxy and plugins",
         script_path=src_dir / "agents" / "codex" / "setup-codex.ps1",

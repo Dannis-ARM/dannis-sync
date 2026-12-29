@@ -30,6 +30,32 @@ function Invoke-CodexInstaller {
     }
 }
 
+function Resolve-CodexPath {
+    param([Parameter(Mandatory = $true)][string]$ExpectedPath)
+
+    # Prefer an existing command on PATH, then the installer-managed visible
+    # binary, then versioned binaries created by the Codex desktop app.
+    $command = Get-Command 'codex' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($command -and $command.Source -and (Test-Path -LiteralPath $command.Source)) {
+        return $command.Source
+    }
+
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if (Test-Path -LiteralPath $ExpectedPath) { $candidates.Add($ExpectedPath) }
+    $versionedRoot = Join-Path $env:LOCALAPPDATA 'OpenAI/Codex/bin'
+    if (Test-Path -LiteralPath $versionedRoot) {
+        $versioned = Get-ChildItem -LiteralPath $versionedRoot -Directory -ErrorAction SilentlyContinue |
+            ForEach-Object { Join-Path $_.FullName 'codex.exe' } |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            Sort-Object { (Get-Item -LiteralPath $_).LastWriteTime } -Descending
+        foreach ($candidate in @($versioned)) { $candidates.Add($candidate) }
+    }
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate) { return $candidate }
+    }
+    return $null
+}
+
 function Install-CodexSkills {
     [CmdletBinding()]
     param([Parameter(Mandatory = $true)][string]$CodexPath)
@@ -90,9 +116,10 @@ try {
     $installerPath = Join-Path ([IO.Path]::GetTempPath()) ("codex-setup-{0}.ps1" -f [Guid]::NewGuid().ToString('N'))
     try {
         $binDir = if ($env:CODEX_INSTALL_DIR) { $env:CODEX_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs/OpenAI/Codex/bin' }
-        $codexPath = Join-Path $binDir 'codex.exe'
+        $expectedCodexPath = Join-Path $binDir 'codex.exe'
+        $codexPath = Resolve-CodexPath -ExpectedPath $expectedCodexPath
 
-        if (Test-Path -LiteralPath $codexPath) {
+        if ($codexPath) {
             Write-SetupLog "event=cli_install status=already_installed path=$codexPath"
         } else {
             foreach ($key in @('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY')) {
@@ -109,9 +136,10 @@ try {
             Write-SetupLog 'event=cli_install step=running_official_installer'
             Write-Host '[setup-codex] Running official Codex installer to download CLI binary...' -ForegroundColor Cyan
             Invoke-CodexInstaller -InstallerPath $installerPath
+            $codexPath = Resolve-CodexPath -ExpectedPath $expectedCodexPath
         }
 
-        if (-not (Test-Path -LiteralPath $codexPath)) { throw "Installed CLI not found: $codexPath" }
+        if (-not $codexPath) { throw "Installed CLI not found: $expectedCodexPath" }
         & $codexPath --version
         if ($LASTEXITCODE -ne 0) { throw 'Codex CLI version verification failed.' }
         Install-CodexSkills -CodexPath $codexPath
