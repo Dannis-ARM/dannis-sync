@@ -1,12 +1,14 @@
 ---
 name: github-download
-description: Use when downloading or accessing GitHub resources.
+description: Download GitHub repositories, releases, assets, and raw files reliably.
 ---
 
 # GitHub Download
 
-- Prefer authenticated `gh` over `curl`, `wget`, and anonymous API requests.
-- Fall back to direct URLs when `gh` is unsuitable.
-- Avoid redundant downloads and API calls.
-- Respect rate limits and retry with exponential backoff.
-- Never expose tokens or use untrusted mirrors.
+- Prefer direct URLs for public downloads; avoid unnecessary API calls.
+- Prefer authenticated `gh` for discovery and authenticated access.
+- Use resumable downloads for large assets and interrupted transfers.
+- Respect rate limits and retry transient failures with exponential backoff.
+- Verify official checksums when available.
+- Reuse verified local artifacts.
+- Never expose tokens or use unverified mirrors.
