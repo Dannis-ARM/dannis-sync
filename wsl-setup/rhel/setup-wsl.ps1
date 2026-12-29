@@ -7,7 +7,8 @@ Provisioning entrypoint for Rocky Linux 9 on WSL (idempotent).
 1. Pre-check: Windows build supports mirrored networking, WSL is available, Clash listens on 127.0.0.1:7890
 2. Merge %USERPROFILE%\.wslconfig (memory/swap/mirrored/sparseVhd); shutdown WSL if changed
 3. Import Rocky 9 WSL image if missing
-4. Run rockylinux-init.py to converge the distro
+4. Set the Rocky 9 distro as the default WSL distro
+5. Run rockylinux-init.py to converge the distro
 #>
 param(
     [string]$DistroName = "Rocky-9",
@@ -55,6 +56,11 @@ if (-not $SkipWslConfig) {
 
 & (Join-Path $scriptDir "install-rocklinux.ps1") -DistroName $DistroName
 if ($LASTEXITCODE -ne 0) { throw "install-rocklinux.ps1 failed with exit code $LASTEXITCODE" }
+
+Write-Host "event=wsl_set_default_start distro=$DistroName"
+& wsl --set-default $DistroName
+if ($LASTEXITCODE -ne 0) { throw "wsl --set-default $DistroName failed with exit code $LASTEXITCODE" }
+Write-Host "event=wsl_set_default_complete distro=$DistroName"
 
 $python = Resolve-Python
 & $python (Join-Path $scriptDir "rockylinux-init.py") -d $DistroName -u $User

@@ -5,7 +5,7 @@
 ```
 wsl-setup/
 └── rhel/
-    ├── setup-wsl.ps1            # Entrypoint (bootstrap + manual): precheck -> .wslconfig -> import -> init
+    ├── setup-wsl.ps1            # Entrypoint (bootstrap + manual): precheck -> .wslconfig -> import -> set-default -> init
     ├── configure-wslconfig.ps1  # Idempotent merge of %USERPROFILE%\.wslconfig (memory/swap/mirrored/sparseVhd)
     ├── install-rocklinux.ps1    # Import Rocky 9 WSL 2 image (checksum, os-release check, cleanup)
     ├── rockylinux-init.py       # Idempotent orchestration; stages assets via tar over stdin (no /mnt)
@@ -28,7 +28,8 @@ wsl-setup/
    - Checks whether the distro already exists before downloading
    - Downloads to `.part` with `curl --fail`, verifies `CHECKSUM`, imports with `--version 2`
    - Verifies `/etc/os-release` is Rocky Linux 9, then deletes the `.wsl` image
-3. `rockylinux-init.py`
+3. `wsl --set-default Rocky-9` sets Rocky 9 as the default WSL distro
+4. `rockylinux-init.py`
    - Stages `init-scirpts/`, dotfiles scripts and `opencode.jsonc` as a tar stream piped to
      `wsl ... tar -xf -` (no `/mnt` usage)
    - `configure-wslconf.sh` (`[boot] systemd=true`, `[interop] appendWindowsPath=false`,
