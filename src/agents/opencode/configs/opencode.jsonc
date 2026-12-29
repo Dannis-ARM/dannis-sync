@@ -5,5 +5,5 @@
     "opencode-websearch",
     "opencode-mobile-notifications@0.1.2"
   ],
-  "model": "opencode-go/deepseek-v4.1-flash-fast"
+  "model": "agent-plan/deepseek-v4.1-flash-1214"
 }
