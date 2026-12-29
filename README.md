@@ -31,7 +31,7 @@ Clash Verge configuration checks the exact port value and auto-launch setting on
 
 - **User-Defined Skills** installs [user-authored skills and their scripts](src/agents/skills/user-defined) into `.codex/skills`, `.claude/skills` and `.agents/skills` under the user profile. The `opencode-delegate` skill supports explicit calls and automatic delegation. Bootstrap adds the global `AGENTS.md` delegation section when absent. The `codex` skill supports Codex CLI / GPT-6.2 Sol delegation. The `create-readme` skill creates a project README.md from the workspace.
 - Claude Code CLI installation ([src/agents/claude/](src/agents/claude/))
-- OpenCode Desktop, CLI (version pinned in [src/versions.json](src/versions.json) under `"opencode-cli"`), the `opencode-websearch` plugin, proxy environment for the background service via `opencode service set env`, and logon autostart via a Startup folder shortcut ([src/agents/opencode/](src/agents/opencode/))
+- OpenCode Desktop, CLI (version pinned in [src/versions.json](src/versions.json) under `"opencode-cli"`), the `opencode-websearch` plugin, proxy environment for the background service via `opencode service set env`, and logon autostart via a Startup folder shortcut ([src/agents/opencode/](src/agents/opencode/)). The global `opencode.jsonc` is symlinked to [src/agents/opencode/configs/opencode.jsonc](src/agents/opencode/configs/opencode.jsonc) with existing configs backed up; machine-specific files (`service.json`, `auth.json`) are not synced. Regression check: `pwsh -NoProfile -File tests/test_opencode_config.ps1`
 - **Codex Setup** — installs or updates Codex CLI using the [official Windows installer](https://learn.chatgpt.com/docs/codex/cli.md), deploys the desktop proxy launcher and configuration, seeds global AGENTS.md, and installs Matt Pocock skills ([src/agents/codex/setup-codex.ps1](src/agents/codex/setup-codex.ps1)). Bootstrap runs this unified setup automatically. The desktop app is installed separately.
 - AGENTS.md documentation ([src/agents/AGENTS.md](src/agents/AGENTS.md))
 
@@ -174,6 +174,7 @@ dannis-sync/
 
 - **VSCode Settings**: [src/sync/vsc/vsc-configs/settings.json](src/sync/vsc/vsc-configs/settings.json)
 - **VSCode Keybindings**: [src/sync/vsc/vsc-configs/keybindings.json](src/sync/vsc/vsc-configs/keybindings.json)
+- **OpenCode Config**: [src/agents/opencode/configs/opencode.jsonc](src/agents/opencode/configs/opencode.jsonc)
 
 ## Development
 

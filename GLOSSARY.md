@@ -25,6 +25,9 @@ Independent utility scripts that are deployed to `~/.bin` directory and added to
 ### VSCode Sync
 (Not to be modified) Module for synchronizing VSCode configurations (`settings.json`, `keybindings.json`) via symbolic links.
 
+### OpenCode Config Sync
+Symlinks the global `opencode.jsonc` to `src/agents/opencode/configs/opencode.jsonc` so shared settings stay in the repository. Machine-specific files (`service.json`, `auth.json`) are excluded.
+
 ### Proxy Configuration
 Shadowrocket or similar proxy rule configuration files that define routing policies for network traffic.
 

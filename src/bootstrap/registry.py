@@ -253,6 +253,15 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "opencode" / "install-opencode-cli.ps1",
     ))
 
+    opencode_config = Software(
+        name="OpenCode Config",
+        configuration=True,
+        description="Symlink global OpenCode config to repository",
+    ).depends_on(opencode_cli).add_task(Task(
+        name="Link OpenCode config",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-config.ps1",
+    ))
+
     opencode_proxy = Software(
         name="OpenCode Proxy",
         configuration=True,
@@ -334,6 +343,7 @@ def register_software() -> list[Software]:
         claude_cfgs,
         opencode_desktop,
         opencode_cli,
+        opencode_config,
         opencode_proxy,
         opencode_autostart,
         opencode_plugin,
