@@ -280,15 +280,6 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "opencode" / "setup-opencode-autostart.ps1",
     ))
 
-    opencode_plugin = Software(
-        name="OpenCode Plugins",
-        configuration=True,
-        description="opencode-websearch and opencode-mobile-notifications plugins for OpenCode",
-    ).depends_on(opencode_cli).add_task(Task(
-        name="Add OpenCode plugins",
-        script_path=src_dir / "agents" / "opencode" / "install-opencode-plugin.ps1",
-    ))
-
     opencode_skills = Software(
         name="OpenCode Skills",
         configuration=True,
@@ -346,7 +337,6 @@ def register_software() -> list[Software]:
         opencode_config,
         opencode_proxy,
         opencode_autostart,
-        opencode_plugin,
         opencode_skills,
         codex_setup,
         user_defined_skills,
