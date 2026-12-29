@@ -35,7 +35,7 @@ function Add-DelegationRule {
     }
 }
 
-Add-DelegationRule -AgentsPath (Join-Path $env:USERPROFILE '.codex/AGENTS.md') -FragmentPath (Join-Path $PSScriptRoot 'external-agent-delegation.md')
+Add-DelegationRule -AgentsPath (Join-Path $env:USERPROFILE '.codex/AGENTS.md') -FragmentPath (Join-Path $PSScriptRoot 'external-agent-delegation-codex.md')
 Add-DelegationRule -AgentsPath (Join-Path $env:USERPROFILE '.config/opencode/AGENTS.md') -FragmentPath (Join-Path $PSScriptRoot 'external-agent-delegation-opencode.md')
 if ($changed) { Write-Output 'BOOTSTRAP_STATUS=configured' }
 else { Write-Output 'BOOTSTRAP_STATUS=already-configured' }
