@@ -14,6 +14,8 @@ alias grep='grep --color=auto'
 # tmux
 alias tmux='tmux -2' # tmux with 256 colors
 # others
+# Windows interop helpers
+alias win-shutdown='/mnt/c/Windows/System32/shutdown.exe /s /t 0'
 
 # set PS1
 # 跨平台稳健版：绿色用户主机名 + 蓝色路径 + 成功/失败状态提示
