@@ -22,20 +22,26 @@ enable_repos() {
     fi
 }
 
-update_packages() {
-    log "Updating dnf package index..."
-    dnf makecache || error_exit "Failed to update dnf index."
-}
-
 install_tools() {
     local -r packages=(
         git curl jq tar zip unzip tmux vim-enhanced htop openssh-clients
         cronie podman podman-docker fuse-overlayfs
         dnf-plugins-core epel-release
     )
+    local missing=()
+    local pkg
 
-    log "Installing system, network, and container tools..."
-    dnf install -y "${packages[@]}" || error_exit "Failed to install packages."
+    for pkg in "${packages[@]}"; do
+        rpm -q --quiet "$pkg" || missing+=("$pkg")
+    done
+
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        log "System, network, and container tools already installed"
+        return 0
+    fi
+
+    log "Installing missing packages: ${missing[*]}"
+    dnf install -y "${missing[@]}" || error_exit "Failed to install packages."
 }
 
 config_system() {
@@ -73,7 +79,6 @@ main() {
 
     log "Starting system initialization..."
     enable_repos
-    update_packages
     install_tools
     config_system
     log "System initialization completed successfully!"

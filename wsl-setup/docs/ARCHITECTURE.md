@@ -14,7 +14,7 @@ wsl-setup/
     ├── init-wsl.ps1             # Run rockylinux-init.py with Python resolved from PATH
     ├── rockylinux-init.py       # Idempotent orchestration; stages assets via tar over stdin (no /mnt)
     ├── setup-wsl-opencode-autostart.ps1 # Windows logon task keeping WSL alive for opencode-serve
-    └── init-scirpts/
+    └── init-scripts/
         ├── common.sh            # Shared helpers (logging, error handling, root check)
         ├── configure-wslconf.sh # Overwrite /etc/wsl.conf + podman shared mount systemd unit
         ├── create-user.sh       # Create/converge default user (wheel + NOPASSWD sudo)
@@ -36,11 +36,13 @@ wsl-setup/
    - Verifies `/etc/os-release` is Rocky Linux 9, then deletes the `.wsl` image
 4. `set-wsl-default.ps1`: `wsl --set-default Rocky-9` sets Rocky 9 as the default WSL distro
 5. `init-wsl.ps1` -> `rockylinux-init.py`
-   - Stages `init-scirpts/`, dotfiles scripts, the shared `.gitconfig` and `opencode.jsonc`
+   - Stages `init-scripts/`, dotfiles scripts, the shared `.gitconfig` and `opencode.jsonc`
      as a tar stream piped to `wsl ... tar -xf -` (no `/mnt` usage)
+   - `create-user.sh` creates or updates the default user before configuring WSL
    - `configure-wslconf.sh` (`[boot] systemd=true`, `[interop] appendWindowsPath=false`,
      `[user] default=<user>`, podman shared mount unit); terminates the distro only when `wsl.conf` changed
-   - `create-user.sh` -> `setup-clash.sh` -> `install-with-proxy.sh` -> `setup-dotfiles.sh` -> `install-opencode.sh`
+   - `setup-clash.sh` -> `install-with-proxy.sh` -> `setup-dotfiles.sh` -> `install-opencode.sh`
+   - Skips Matt Pocock skills installation when all listed entries are tracked by OpenCode and have a local `SKILL.md`
    - Verifies default user, systemd, `crond`, root mount propagation, OpenCode CLI and skills CLI versions
    - Removes the staging directory
 6. `setup-wsl-opencode-autostart.ps1`: registers the `WSL-OpenCode-Serve` logon scheduled

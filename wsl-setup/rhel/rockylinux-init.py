@@ -115,11 +115,11 @@ def load_versions() -> dict:
 def build_asset_tar() -> bytes:
     """Build a tar stream of all files that must enter WSL (no /mnt)."""
     script_dir = Path(__file__).resolve().parent
-    init_dir = script_dir / "init-scirpts"
+    init_dir = script_dir / "init-scripts"
     assets: dict[str, tuple[Path, bytes | None]] = {}
 
     for script in sorted(init_dir.glob("*.sh")):
-        assets[f"init-scirpts/{script.name}"] = (script, None)
+        assets[f"init-scripts/{script.name}"] = (script, None)
 
     dotfiles = {
         "dotfiles/.bashrc-init.sh": "configs/unix-configs/.bashrc-init.sh",
@@ -154,7 +154,7 @@ def stage_assets(distro: str) -> str:
         distro,
         "root",
         f"mkdir -p {stage_dir} && chmod 755 {stage_dir} "
-        f"&& tar -xf - -C {stage_dir} && chmod +x {stage_dir}/init-scirpts/*.sh",
+        f"&& tar -xf - -C {stage_dir} && chmod +x {stage_dir}/init-scripts/*.sh",
         input_bytes=tar_bytes,
     )
     print(f"event=assets_staged dir={stage_dir} files_bytes={len(tar_bytes)}")
@@ -212,7 +212,7 @@ def wait_for_systemd(distro: str) -> None:
     print(f"event=systemd_state state={last_state}")
 
 
-def verify_all(distro: str, user: str, opencode_version: str) -> None:
+def verify_all(distro: str, user: str, opencode_version: str, skills_version: str) -> None:
     default_user = run(["wsl", "-d", distro, "--", "whoami"], capture=True)
     actual_user = (default_user.stdout or b"").decode("utf-8", "replace").strip()
     if actual_user != user:
@@ -239,7 +239,8 @@ def verify_all(distro: str, user: str, opencode_version: str) -> None:
         capture=True,
     )
     actual = (result.stdout or b"").decode("utf-8", "replace").strip()
-    if opencode_version not in actual:
+    actual_version = actual.split()[-1].lstrip("v") if actual else ""
+    if actual_version != opencode_version.lstrip("v"):
         sys.exit(
             f"Error: opencode version mismatch (expected {opencode_version}, got {actual!r})"
         )
@@ -250,7 +251,12 @@ def verify_all(distro: str, user: str, opencode_version: str) -> None:
         "test -x ~/.bun/bin/skills && ~/.bun/bin/bun ~/.bun/bin/skills --version",
         capture=True,
     )
-    print(f"event=verified check=skills_cli value={(result.stdout or b'').decode('utf-8', 'replace').strip()}")
+    actual = (result.stdout or b"").decode("utf-8", "replace").strip()
+    actual_version = actual.split()[-1].lstrip("v") if actual else ""
+    if actual_version != skills_version.lstrip("v"):
+        sys.exit(f"Error: skills version mismatch (expected {skills_version}, got {actual!r})")
+    print(f"event=verified check=skills_cli value={actual}")
+
 
     # Rootless podman bind mount smoke test (image is cached after first run; pull uses proxy)
     test_cmd = (
@@ -295,10 +301,15 @@ def main() -> None:
             stage_dir = stage_assets(args.distro)
         stage_env = {"STAGE_DIR": stage_dir}
 
-        # 1. /etc/wsl.conf (systemd, interop, default user) + podman shared mount unit
+        # 1. Default user (wheel + sudoers)
+        with step("Create default user"):
+            wsl_bash(args.distro, "root",
+                     f"{stage_dir}/init-scripts/create-user.sh {shlex.quote(args.user)}")
+
+        # 2. /etc/wsl.conf (systemd, interop, default user) + podman shared mount unit
         with step("Configure wsl.conf"):
             result = wsl_bash(
-                args.distro, "root", f"{stage_dir}/init-scirpts/configure-wslconf.sh",
+                args.distro, "root", f"{stage_dir}/init-scripts/configure-wslconf.sh",
                 capture=True, env_vars={"TARGET_USER": args.user},
             )
             output = (result.stdout or b"").decode("utf-8", "replace")
@@ -309,28 +320,23 @@ def main() -> None:
                 run(["wsl", "-t", args.distro])
             wait_for_systemd(args.distro)
 
-        # 2. Default user (wheel + sudoers)
-        with step("Create default user"):
-            wsl_bash(args.distro, "root",
-                     f"{stage_dir}/init-scirpts/create-user.sh {shlex.quote(args.user)}")
-
         # 3. clashon/clashoff (mirrored only)
         with step("Configure clash proxy"):
-            wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/setup-clash.sh",
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/setup-clash.sh",
                      env_vars={"TARGET_USER": args.user})
 
         # 4. Packages + system services (crond, podman shared mount)
         with step("Install packages"):
-            wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/install-with-proxy.sh")
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/install-with-proxy.sh")
 
         # 5. Dotfiles (repo is source of truth)
         with step("Deploy dotfiles"):
-            wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/setup-dotfiles.sh",
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/setup-dotfiles.sh",
                      env_vars={"TARGET_USER": args.user, **stage_env})
 
         # 6. OpenCode (bun + CLI + config + skills)
         with step("Install OpenCode"):
-            wsl_bash(args.distro, "root", f"{stage_dir}/init-scirpts/install-opencode.sh",
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/install-opencode.sh",
                      env_vars={
                          "TARGET_USER": args.user,
                          **stage_env,
@@ -340,7 +346,7 @@ def main() -> None:
 
         # 7. Verify
         with step("Verify WSL setup"):
-            verify_all(args.distro, args.user, opencode_version)
+            verify_all(args.distro, args.user, opencode_version, skills_version)
     finally:
         if stage_dir:
             wsl_bash(args.distro, "root", f"rm -rf {shlex.quote(stage_dir)}", check=False)

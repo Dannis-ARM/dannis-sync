@@ -69,14 +69,14 @@ sparseVhd=true
 | 不装 | gcc/make/Development Tools（278 包，下载 289MB，安装约 1.2–1.5GB） |
 | 包脚本 | 检查 `/run/systemd/system` 用 `-d`；移除例行 `dnf autoremove`；`crond` 必须 `is-enabled` 且 `is-active`，失败即报错；在干净镜像验证 CRB/EPEL 与 `curl-minimal` 兼容 |
 | opencode | WSL 装 bun + `@opencode/cli@2.6.6`（包名已确认；版本读 `src/versions.json` 的 `opencode-cli` 键），以 `admin_dannis` 安装，显式处理本次执行及新 shell 的 PATH |
-| opencode 配置 | 传入 `src/agents/opencode/configs/opencode.jsonc`；skills 由 WSL 内安装 skills CLI 后联网拉取（`skills add mattpocock/skills -a opencode -g -y`，走代理）；不拷 `auth.json`/`service.json` |
+| opencode 配置 | 传入 `src/agents/opencode/configs/opencode.jsonc`；skills 由 WSL 内安装 skills CLI 后检查本地记录，缺失或不完整时联网拉取（`skills add mattpocock/skills -a opencode -g -y`，走代理）；不拷 `auth.json`/`service.json` |
 | dotfiles | 通过 stdin 暂存脚本后在目标用户 Linux home 执行 `configs/unix-configs/{.bashrc,.vimrc,.tmux}-init.sh`；Git 配置部署 `configs/git-configs/.gitconfig` 到 `~/.config/git-configs/.gitconfig` 并用 `git config --global --replace-all include.path` 引入；**仓库为准，直接覆盖，不备份**（内容相同自然幂等）；difftool 仅在 `code` 可用时设置 |
 | podman | 安装并启用 systemd oneshot unit 执行 `mount --make-rshared /`（`wsl.conf` 无对应配置项）；验证 `findmnt` 传播属性，并以 `admin_dannis` 实际运行带 bind mount 的 rootless 测试容器 |
 
 ### 文件传输（无 `/mnt`）
 
 - `rockylinux-init.py` 不读取 `/mnt/<盘符>`，也不依赖路径映射
-- 需要传入 WSL 的资产只有：`init-scirpts/*.sh`、3 个 dotfiles 脚本、共享 `.gitconfig`、`src/agents/opencode/configs/opencode.jsonc`（约 13 个文件）；在 Windows 侧打包为 tar 字节流，经 `wsl -d <distro> -u root bash -c 'tar -xf - -C <dest>'` 的 stdin 写入 `/tmp/wsl-setup-stage/`
+- 需要传入 WSL 的资产只有：`init-scripts/*.sh`、3 个 dotfiles 脚本、共享 `.gitconfig`、`src/agents/opencode/configs/opencode.jsonc`（约 13 个文件）；在 Windows 侧打包为 tar 字节流，经 `wsl -d <distro> -u root bash -c 'tar -xf - -C <dest>'` 的 stdin 写入 `/tmp/wsl-setup-stage/`
 - bun、`@opencode/cli`、skills CLI 及 Matt Pocock skills 均由 WSL 内联网下载（走代理），不通过 tar 传入，也不 git clone 仓库
 - 支持含空格路径；结束时清理暂存目录
 
@@ -86,8 +86,8 @@ sparseVhd=true
 2. 应用 `.wslconfig`（有变化需批准后 `wsl --shutdown`）
 3. 导入（如不存在）：检查发行版存在性 → 下载校验 → `wsl --import --version 2` → 校验 os-release → 删除 `.wsl`
 4. init（经 stdin 暂存后执行）：
-   - 覆盖 `wsl.conf`（有变化则 `wsl -t` 目标发行版，并在每次调用后检查退出码）
    - 创建/补齐用户（wheel + sudoers）
+   - 覆盖 `wsl.conf`（有变化则 `wsl -t` 目标发行版，并在每次调用后检查退出码）
    - 配置 proxy → 装包 → dotfiles → opencode → podman shared mount unit
    - 校验默认用户与 PID 1 systemd
 
@@ -110,12 +110,12 @@ sparseVhd=true
 
 - `wsl-setup/rhel/install-rocklinux.ps1`：上述 3/4/5/6、`--version 2`、os-release 校验
 - `wsl-setup/rhel/rockylinux-init.py`：重排流程与幂等编排、stdin 暂存、修 `distro_exists`、检查所有退出码
-- `wsl-setup/rhel/init-scirpts/configure-wslconf.sh`：整文件覆盖（内容相同跳过）+ `[user] default=` + podman shared mount systemd unit
-- `wsl-setup/rhel/init-scirpts/create-user.sh`：简化为 useradd/usermod/wheel/sudoers
-- `wsl-setup/rhel/init-scirpts/setup-clash.sh`：默认用户、仅 mirrored `127.0.0.1:7890`
-- `wsl-setup/rhel/init-scirpts/install-with-proxy.sh`：精简包列表（含 `cronie`、`fuse-overlayfs`）、修正校验
-- 新增 `wsl-setup/rhel/init-scirpts/setup-dotfiles.sh`（仓库为准，直接覆盖）
-- 新增 `wsl-setup/rhel/init-scirpts/install-opencode.sh`
+- `wsl-setup/rhel/init-scripts/configure-wslconf.sh`：整文件覆盖（内容相同跳过）+ `[user] default=` + podman shared mount systemd unit
+- `wsl-setup/rhel/init-scripts/create-user.sh`：简化为 useradd/usermod/wheel/sudoers
+- `wsl-setup/rhel/init-scripts/setup-clash.sh`：默认用户、仅 mirrored `127.0.0.1:7890`
+- `wsl-setup/rhel/init-scripts/install-with-proxy.sh`：精简包列表（含 `cronie`、`fuse-overlayfs`）、修正校验
+- 新增 `wsl-setup/rhel/init-scripts/setup-dotfiles.sh`（仓库为准，直接覆盖）
+- 新增 `wsl-setup/rhel/init-scripts/install-opencode.sh`
 - 新增 `.wslconfig` 管理脚本（PowerShell，幂等合并）
 - 新增 `wsl-setup/rhel/setup-wsl.ps1`：供 bootstrap 与手动入口串联前置检测 → `.wslconfig` → 导入 → Python init（`runner.py` 只支持 `.ps1/.bat/.cmd`）
 - `src/bootstrap/registry.py`：注册 WSL component 到 `INSTALL_ORDER`，`pre_check` 不用"发行版存在"（避免跳过修复）

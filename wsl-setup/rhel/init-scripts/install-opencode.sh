@@ -55,9 +55,10 @@ main() {
     # downloading ~1 GB and taking 10+ minutes.
     local current_opencode=""
     if [[ -x "$bun_bin/opencode" ]]; then
-        current_opencode=$(run_user "$bun_bin/opencode" --version 2>/dev/null || true)
+        current_opencode=$(run_user "$bun_bin/opencode" --version 2>/dev/null | awk '{print $NF}' || true)
+        current_opencode="${current_opencode#v}"
     fi
-    if [[ "$current_opencode" == *"$opencode_version"* ]]; then
+    if [[ "$current_opencode" == "${opencode_version#v}" ]]; then
         log "OpenCode CLI $opencode_version already installed"
     else
         local opencode_platform=""
@@ -106,8 +107,9 @@ main() {
         ' _ "$opencode_tmp" "$opencode_tarball" "$bun_bin/opencode" \
             || error_exit "Failed to install $opencode_pkg@$opencode_version"
     fi
-    current_opencode=$(run_user "$bun_bin/opencode" --version 2>/dev/null || true)
-    [[ "$current_opencode" == *"$opencode_version"* ]] \
+    current_opencode=$(run_user "$bun_bin/opencode" --version 2>/dev/null | awk '{print $NF}' || true)
+    current_opencode="${current_opencode#v}"
+    [[ "$current_opencode" == "${opencode_version#v}" ]] \
         || error_exit "OpenCode CLI version mismatch (expected $opencode_version, got '$current_opencode')"
     log "OpenCode CLI verified: $current_opencode"
 
@@ -128,24 +130,43 @@ main() {
     # 4. skills CLI (Node script; execute with bun since there is no system node)
     local current_skills=""
     if [[ -e "$bun_bin/skills" || -L "$bun_bin/skills" ]]; then
-        current_skills=$(run_user "$bun_bin/bun" "$bun_bin/skills" --version 2>/dev/null || true)
+        current_skills=$(run_user "$bun_bin/bun" "$bun_bin/skills" --version 2>/dev/null | awk '{print $NF}' || true)
+        current_skills="${current_skills#v}"
     fi
-    if [[ "$current_skills" == *"$skills_version"* ]]; then
+    if [[ "$current_skills" == "${skills_version#v}" ]]; then
         log "skills CLI $skills_version already installed"
     else
         log "Installing skills CLI $skills_version..."
         run_user "$bun_bin/bun" install -g --trust "skills@$skills_version" \
             || error_exit "Failed to install skills@$skills_version"
     fi
-    current_skills=$(run_user "$bun_bin/bun" "$bun_bin/skills" --version 2>/dev/null || true)
-    [[ "$current_skills" == *"$skills_version"* ]] \
+    current_skills=$(run_user "$bun_bin/bun" "$bun_bin/skills" --version 2>/dev/null | awk '{print $NF}' || true)
+    current_skills="${current_skills#v}"
+    [[ "$current_skills" == "${skills_version#v}" ]] \
         || error_exit "skills CLI version mismatch (expected $skills_version, got '$current_skills')"
     log "skills CLI verified: $current_skills"
 
     # 5. Matt Pocock skills for OpenCode
-    log "Installing Matt Pocock skills for OpenCode..."
-    run_user "$bun_bin/bun" "$bun_bin/skills" add mattpocock/skills -a opencode -g -y \
-        || error_exit "Failed to install Matt Pocock skills"
+    local skills_json
+    skills_json=$(run_user "$bun_bin/bun" "$bun_bin/skills" list -g -a opencode --json) \
+        || error_exit "Failed to list OpenCode skills"
+    if run_user "$bun_bin/bun" -e '
+        const { statSync } = require("node:fs");
+        const entries = JSON.parse(await Bun.stdin.text())
+            .filter(s => s.source === "mattpocock/skills");
+        const ready = entries.length > 0 && entries.every(s =>
+            s.status === "tracked" && s.agents?.includes("OpenCode") && s.path &&
+            statSync(s.path + "/SKILL.md", { throwIfNoEntry: false })?.isFile());
+        process.exit(ready ? 0 : 2);
+    ' <<<"$skills_json"; then
+        log "Matt Pocock skills already installed for OpenCode"
+    elif [[ $? == 2 ]]; then
+        log "Installing Matt Pocock skills for OpenCode..."
+        run_user "$bun_bin/bun" "$bun_bin/skills" add mattpocock/skills -a opencode -g -y \
+            || error_exit "Failed to install Matt Pocock skills"
+    else
+        error_exit "Failed to inspect OpenCode skills"
+    fi
 
     # 6. User-scoped `skills` wrapper (its shebang requires node, which is not installed)
     local skills_wrapper="$local_bin/skills"
