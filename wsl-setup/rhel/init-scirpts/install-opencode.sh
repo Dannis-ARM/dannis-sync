@@ -184,6 +184,62 @@ EOF
         log "Updated bun PATH in $user_bashrc"
     fi
 
+    # 8. Systemd service so `opencode serve` auto-starts with WSL and listens on loopback
+    local unit_name="opencode-serve.service"
+    local unit_path="/etc/systemd/system/$unit_name"
+    local user_group
+    user_group=$(id -gn "$target_user")
+    # Reject values that cannot be embedded safely in systemd directives
+    [[ "$target_user" =~ ^[a-z_][a-z0-9_-]*$ ]] \
+        || error_exit "Unsupported user name for systemd unit: $target_user"
+    [[ "$user_group" =~ ^[a-z_][a-z0-9_-]*$ ]] \
+        || error_exit "Unsupported group for systemd unit: $user_group"
+    [[ "$user_home" =~ ^/[A-Za-z0-9._/-]+$ ]] \
+        || error_exit "Unsupported home directory for systemd unit: $user_home"
+    [[ "$bun_bin" =~ ^/[A-Za-z0-9._/-]+$ ]] \
+        || error_exit "Unsupported bun path for systemd unit: $bun_bin"
+    local unit_desired
+    unit_desired=$(cat <<EOF
+[Unit]
+Description=OpenCode server on 127.0.0.1:4096
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=$target_user
+Group=$user_group
+Environment=HOME=$user_home
+Environment=PATH=$bun_bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=$user_home
+ExecStart=$bun_bin/opencode serve --hostname 127.0.0.1 --port 4096
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+)
+    local unit_changed=false
+    if [[ -f "$unit_path" && "$(cat "$unit_path")" == "$unit_desired" ]]; then
+        log "$unit_name unit already up to date"
+    else
+        printf '%s\n' "$unit_desired" > "$unit_path" || error_exit "Failed to write $unit_path"
+        chmod 644 "$unit_path" || error_exit "Failed to chmod $unit_path"
+        systemctl daemon-reload || error_exit "Failed to reload systemd units"
+        log "$unit_name unit written to $unit_path"
+        unit_changed=true
+    fi
+
+    if ! systemctl is-enabled --quiet "$unit_name" 2>/dev/null; then
+        systemctl enable "$unit_name" || error_exit "Failed to enable $unit_name"
+        log "Enabled $unit_name"
+    fi
+    if [[ "$unit_changed" == true ]] || ! systemctl is-active --quiet "$unit_name"; then
+        systemctl restart "$unit_name" || error_exit "Failed to start $unit_name"
+        log "Started $unit_name"
+    fi
+
     log "OpenCode setup completed for $target_user"
 }
 

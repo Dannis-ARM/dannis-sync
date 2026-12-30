@@ -222,6 +222,8 @@ def verify_all(distro: str, user: str, opencode_version: str) -> None:
     checks = [
         ("crond_enabled", "systemctl is-enabled crond", "enabled"),
         ("crond_active", "systemctl is-active crond", "active"),
+        ("opencode_serve_enabled", "systemctl is-enabled opencode-serve", "enabled"),
+        ("opencode_serve_active", "systemctl is-active opencode-serve", "active"),
         ("shared_mount", "findmnt -no PROPAGATION /", "shared"),
     ]
     for name, command, expected in checks:

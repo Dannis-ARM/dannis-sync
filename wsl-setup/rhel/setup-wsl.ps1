@@ -40,4 +40,7 @@ if ($LASTEXITCODE -ne 0) { throw "set-wsl-default.ps1 failed with exit code $LAS
 & (Join-Path $scriptDir "init-wsl.ps1") -DistroName $DistroName -User $User
 if ($LASTEXITCODE -ne 0) { throw "init-wsl.ps1 failed with exit code $LASTEXITCODE" }
 
+& (Join-Path $scriptDir "setup-wsl-opencode-autostart.ps1") -DistroName $DistroName
+if ($LASTEXITCODE -ne 0) { throw "setup-wsl-opencode-autostart.ps1 failed with exit code $LASTEXITCODE" }
+
 Write-Host "event=wsl_setup_complete distro=$DistroName user=$User"

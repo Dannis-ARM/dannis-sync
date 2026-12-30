@@ -13,6 +13,7 @@ wsl-setup/
     ├── set-wsl-default.ps1      # Set default WSL distro
     ├── init-wsl.ps1             # Run rockylinux-init.py with Python resolved from PATH
     ├── rockylinux-init.py       # Idempotent orchestration; stages assets via tar over stdin (no /mnt)
+    ├── setup-wsl-opencode-autostart.ps1 # Windows logon task keeping WSL alive for opencode-serve
     └── init-scirpts/
         ├── common.sh            # Shared helpers (logging, error handling, root check)
         ├── configure-wslconf.sh # Overwrite /etc/wsl.conf + podman shared mount systemd unit
@@ -20,7 +21,7 @@ wsl-setup/
         ├── setup-clash.sh       # Mirrored-only clashon/clashoff (127.0.0.1:7890)
         ├── install-with-proxy.sh# Packages, crond, timezone, shared mount verification
         ├── setup-dotfiles.sh    # Apply repo dotfiles and deploy shared .gitconfig via include.path
-        └── install-opencode.sh  # bun, OpenCode CLI, config, skills CLI and Matt Pocock skills
+        └── install-opencode.sh  # bun, OpenCode CLI, config, skills CLI, Matt Pocock skills, opencode-serve systemd unit
 ```
 
 ## Flow
@@ -42,6 +43,10 @@ wsl-setup/
    - `create-user.sh` -> `setup-clash.sh` -> `install-with-proxy.sh` -> `setup-dotfiles.sh` -> `install-opencode.sh`
    - Verifies default user, systemd, `crond`, root mount propagation, OpenCode CLI and skills CLI versions
    - Removes the staging directory
+6. `setup-wsl-opencode-autostart.ps1`: registers the `WSL-OpenCode-Serve` logon scheduled
+   task (hidden VBS wrapper running `wsl.exe -d <distro> --exec /bin/sleep infinity`) so
+   WSL stays running and systemd keeps the enabled `opencode-serve` unit on 127.0.0.1:4096
+   reachable; reports `already-configured` when the wrapper and task already match
 
 Bootstrap registers the five phases above as separate Tasks so each prints its own status and
 duration. Inside `rockylinux-init.py`, phases emit `BOOTSTRAP_STEP_*` markers (when
