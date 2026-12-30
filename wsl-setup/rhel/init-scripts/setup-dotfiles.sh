@@ -46,6 +46,23 @@ deploy_git_config() {
     fi
 }
 
+configure_xdg_runtime_dir() {
+    local target_user="$1"
+    local user_home="$2"
+    local bashrc="$user_home/.bashrc"
+    local line='[ -d "/run/user/$(id -u)" ] && export XDG_RUNTIME_DIR="/run/user/$(id -u)"'
+
+    if grep -qF "$line" "$bashrc" 2>/dev/null; then
+        log "XDG_RUNTIME_DIR already configured in $bashrc"
+        return 0
+    fi
+
+    printf '\n# systemd user bus for non-login shells\n%s\n' "$line" \
+        | runuser -u "$target_user" -- tee -a "$bashrc" >/dev/null \
+        || error_exit "Failed to update $bashrc with XDG_RUNTIME_DIR"
+    log "Configured XDG_RUNTIME_DIR in $bashrc"
+}
+
 main() {
     check_root
 
@@ -68,6 +85,7 @@ main() {
             || error_exit "Failed to apply $script for $target_user"
     done
 
+    configure_xdg_runtime_dir "$target_user" "$user_home"
     deploy_git_config "$target_user" "$user_home" "$stage_dir"
 
     if ! runuser -u "$target_user" -- bash -c 'command -v code >/dev/null 2>&1'; then

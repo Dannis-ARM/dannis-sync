@@ -219,6 +219,31 @@ EOF
         || error_exit "Unsupported home directory for systemd unit: $user_home"
     [[ "$bun_bin" =~ ^/[A-Za-z0-9._/-]+$ ]] \
         || error_exit "Unsupported bun path for systemd unit: $bun_bin"
+
+    # Persist the server password so client sign-in survives service restarts
+    local env_dir="/etc/opencode"
+    local env_file="$env_dir/server.env"
+    if [[ ! -s "$env_file" ]] || ! grep -q '^OPENCODE_SERVER_PASSWORD=' "$env_file"; then
+        local server_password="${OPENCODE_SERVER_PASSWORD_SECRET:-}"
+        if [[ ! "$server_password" =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
+            if [[ -n "$server_password" ]]; then
+                warn "Ignoring invalid WSL_OPENCODE_SECRET value; generating a random password instead"
+            else
+                warn "WSL_OPENCODE_SECRET not available from bwsw; generating a random password instead"
+            fi
+            server_password=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+            [[ -n "$server_password" ]] || error_exit "Failed to generate OpenCode server password"
+            warn "Read the generated OpenCode server password from $env_file (sudo cat $env_file)"
+        else
+            log "Using OpenCode server password from Bitwarden secret WSL_OPENCODE_SECRET"
+        fi
+        mkdir -p "$env_dir" || error_exit "Failed to create $env_dir"
+        chmod 700 "$env_dir" || error_exit "Failed to chmod $env_dir"
+        printf 'OPENCODE_SERVER_PASSWORD=%s\n' "$server_password" > "$env_file" \
+            || error_exit "Failed to write $env_file"
+        chmod 600 "$env_file" || error_exit "Failed to chmod $env_file"
+    fi
+
     local unit_desired
     unit_desired=$(cat <<EOF
 [Unit]
@@ -230,6 +255,7 @@ Wants=network-online.target
 Type=simple
 User=$target_user
 Group=$user_group
+EnvironmentFile=$env_file
 Environment=HOME=$user_home
 Environment=PATH=$bun_bin:/usr/local/bin:/usr/bin:/bin
 WorkingDirectory=$user_home

@@ -191,6 +191,25 @@ def verify_wsl2(distro: str) -> None:
     sys.exit(f"Error: '{distro}' not found in wsl --list --verbose")
 
 
+def resolve_opencode_server_secret() -> str:
+    """Look up WSL_OPENCODE_SECRET via Windows bwsw, returning '' on any failure."""
+    command = ["bwsw", "get", "WSL_OPENCODE_SECRET"]
+    if os.name == "nt":
+        command = ["cmd", "/c", *command]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except OSError:
+        return ""
+    if result.returncode != 0:
+        return ""
+    try:
+        payload = json.loads(result.stdout or "")
+        value = payload["matches"][0]["value"]
+    except (json.JSONDecodeError, KeyError, IndexError, TypeError):
+        return ""
+    return value.strip() if isinstance(value, str) and value.strip() != "null" else ""
+
+
 def wait_for_systemd(distro: str) -> None:
     deadline = time.time() + WAIT_SYSTEMD_TIMEOUT
     last_state = "unknown"
@@ -225,6 +244,7 @@ def verify_all(distro: str, user: str, opencode_version: str, skills_version: st
         ("opencode_serve_enabled", "systemctl is-enabled opencode-serve", "enabled"),
         ("opencode_serve_active", "systemctl is-active opencode-serve", "active"),
         ("shared_mount", "findmnt -no PROPAGATION /", "shared"),
+        ("user_linger", f"loginctl show-user {user} -p Linger --value", "yes"),
     ]
     for name, command, expected in checks:
         result = wsl_bash(distro, user, command, capture=True)
@@ -325,9 +345,10 @@ def main() -> None:
             wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/setup-clash.sh",
                      env_vars={"TARGET_USER": args.user})
 
-        # 4. Packages + system services (crond, podman shared mount)
+        # 4. Packages + system services (crond, podman shared mount, user linger)
         with step("Install packages"):
-            wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/install-with-proxy.sh")
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/install-with-proxy.sh",
+                     env_vars={"TARGET_USER": args.user})
 
         # 5. Dotfiles (repo is source of truth)
         with step("Deploy dotfiles"):
@@ -342,6 +363,7 @@ def main() -> None:
                          **stage_env,
                          "OPENCODE_CLI_VERSION": opencode_version,
                          "SKILLS_VERSION": skills_version,
+                         "OPENCODE_SERVER_PASSWORD_SECRET": resolve_opencode_server_secret(),
                      })
 
         # 7. Verify

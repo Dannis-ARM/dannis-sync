@@ -65,6 +65,14 @@ config_system() {
     propagation=$(findmnt -no PROPAGATION / | tr -d '[:space:]')
     [[ "$propagation" == "shared" ]] || error_exit "Root mount propagation is '$propagation', expected 'shared'."
     log "Root mount propagation: $propagation"
+
+    local target_user="${TARGET_USER:-admin_dannis}"
+    if [[ "$(loginctl show-user "$target_user" -p Linger --value 2>/dev/null || true)" == "yes" ]]; then
+        log "Linger already enabled for $target_user"
+    else
+        loginctl enable-linger "$target_user" || error_exit "Failed to enable linger for $target_user"
+        log "Enabled linger for $target_user"
+    fi
 }
 
 main() {
