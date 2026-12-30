@@ -361,7 +361,7 @@ def main() -> None:
                          **stage_env,
                          "OPENCODE_CLI_VERSION": opencode_version,
                          "SKILLS_VERSION": skills_version,
-                         "OPENCODE_SERVER_PASSWORD_SECRET": resolve_opencode_server_secret(),
+                         "OPENCODE_PASSWORD_SECRET": resolve_opencode_server_secret(),
                      })
 
         # 7. Verify

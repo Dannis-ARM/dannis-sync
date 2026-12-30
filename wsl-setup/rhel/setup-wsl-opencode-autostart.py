@@ -1,27 +1,46 @@
 #!/usr/bin/env python3
-"""Register a Windows logon task that boots WSL for opencode-serve.
+"""Configure a Startup-folder batch that boots WSL for opencode-serve.
 
-The task runs a hidden PowerShell 7 process executing
-``wsl.exe -d <distro> --exec /bin/true``. Booting WSL starts systemd, which
-starts the enabled opencode-serve unit installed by install-opencode.sh.
-WSL stays running because configure-wslconfig.ps1 sets
-``[general] instanceIdleTimeout=-1`` in .wslconfig.
+The batch runs wsl-opencode-boot.py under pythonw.exe at Windows logon.
+Booting WSL starts systemd, which starts the enabled opencode-serve unit
+installed by install-opencode.sh. WSL stays running because
+configure-wslconfig.ps1 sets ``[general] instanceIdleTimeout=-1`` in .wslconfig.
 """
 
 import argparse
 import os
 import re
-import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-WINTASK_DIR = REPO_ROOT / "src" / "utils" / "wintask"
-sys.path.insert(0, str(WINTASK_DIR))
+SERVER_URL = "http://127.0.0.1:4096"
+NOTIFY_SCRIPT = REPO_ROOT / "src" / "agents" / "opencode" / "show-opencode-server-info.ps1"
+BOOT_SCRIPT = REPO_ROOT / "src" / "agents" / "opencode" / "wsl-opencode-boot.py"
+STARTUP_BATCH_NAME = "WSL OpenCode.bat"
+LEGACY_TASK_NAME = "WSL-OpenCode-Serve"
 
-from wintask import TaskManager  # noqa: E402
 
-TASK_NAME = "WSL-OpenCode-Serve"
+def _emit_notice(message: str) -> None:
+    """Show a hint in the bootstrap UI, or plain output when run manually."""
+    if os.environ.get("BOOTSTRAP_STREAM") == "1":
+        print(f"BOOTSTRAP_NOTICE {message}")
+    else:
+        print(message)
+
+
+def show_notification() -> None:
+    """Show the OpenCode server URL once, when configuration is applied."""
+    if not NOTIFY_SCRIPT.is_file():
+        return
+    subprocess.run(
+        [
+            "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+            "-File", str(NOTIFY_SCRIPT), "-Url", SERVER_URL,
+        ],
+        check=False,
+    )
 
 
 def legacy_vbs_path() -> Path:
@@ -29,61 +48,86 @@ def legacy_vbs_path() -> Path:
     return Path(local_app_data) / "opencode" / "wsl-opencode-autostart.vbs"
 
 
-def build_task_kwargs(distro_name: str) -> dict:
-    if not re.fullmatch(r"[A-Za-z0-9._-]+", distro_name):
-        raise ValueError(f"Invalid WSL distro name: {distro_name}")
+def startup_dir() -> Path:
+    appdata = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+    return Path(appdata) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
 
-    pwsh = shutil.which("pwsh")
-    if not pwsh:
-        raise RuntimeError("pwsh not found on PATH; cannot register WSL autostart task")
 
-    system_root = os.environ.get("SystemRoot") or r"C:\Windows"
-    wsl = str(Path(system_root) / "System32" / "wsl.exe")
-    description = (
-        f"Start {distro_name} at logon so opencode serve (127.0.0.1:4096) "
-        "is always available"
+def pythonw_path() -> Path:
+    candidate = Path(sys.executable).with_name("pythonw.exe")
+    return candidate if candidate.is_file() else Path(sys.executable)
+
+
+def batch_content(distro_name: str) -> str:
+    return (
+        "@echo off\r\n"
+        f'start "" /b "{pythonw_path()}" "{BOOT_SCRIPT}" --distro-name "{distro_name}"\r\n'
     )
-    action_arguments = (
-        "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden "
-        f'-Command "& \'{wsl}\' -d \'{distro_name}\' --exec /bin/true; '
-        'exit $LASTEXITCODE"'
+
+
+def write_batch(path: Path, content: str) -> bool:
+    if path.is_file() and path.read_bytes() == content.encode("utf-8"):
+        return False
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(content.encode("utf-8"))
+    return True
+
+
+def remove_legacy_task() -> bool:
+    """Remove the old scheduled task if present; return True when removed."""
+    query = subprocess.run(
+        ["schtasks.exe", "/Query", "/TN", LEGACY_TASK_NAME],
+        capture_output=True, check=False,
     )
-    return {
-        "exe_path": pwsh,
-        "args_str": action_arguments,
-        "trigger_type": "logon",
-        "description": description,
-    }
+    if query.returncode != 0:
+        return False
+    result = subprocess.run(
+        ["schtasks.exe", "/Delete", "/TN", LEGACY_TASK_NAME, "/F"],
+        capture_output=True, check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"Failed to remove legacy scheduled task {LEGACY_TASK_NAME}")
+    return True
 
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description="Ensure the WSL OpenCode serve logon task is configured.",
+        description="Ensure the WSL OpenCode boot batch is configured.",
     )
     parser.add_argument("--distro-name", default="Rocky-9", help="WSL distribution name")
     args = parser.parse_args(argv)
 
-    try:
-        task_kwargs = build_task_kwargs(args.distro_name)
-    except (ValueError, RuntimeError) as e:
-        print(f"error: {e}", file=sys.stderr)
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", args.distro_name):
+        print(f"error: Invalid WSL distro name: {args.distro_name}", file=sys.stderr)
+        return 1
+    if not BOOT_SCRIPT.is_file():
+        print(f"error: Boot script not found: {BOOT_SCRIPT}", file=sys.stderr)
         return 1
 
-    status = TaskManager.ensure_task(TASK_NAME, **task_kwargs)
-    if status is None:
-        return 1
+    changed = write_batch(startup_dir() / STARTUP_BATCH_NAME, batch_content(args.distro_name))
 
     legacy_vbs = legacy_vbs_path()
-    changed = False
     if legacy_vbs.exists():
         legacy_vbs.unlink()
         changed = True
         print(f"Removed legacy VBS wrapper: {legacy_vbs}")
 
-    if status == "configured" or changed:
+    try:
+        if remove_legacy_task():
+            changed = True
+            print(f"Removed legacy scheduled task: {LEGACY_TASK_NAME}")
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+
+    _emit_notice(f"OpenCode (WSL) server: {SERVER_URL}")
+    _emit_notice("OpenCode Desktop: Settings -> Servers -> Add server")
+    _emit_notice("Password: sudo cat /etc/opencode/server.env (inside Rocky-9)")
+    if changed:
+        show_notification()
         print("BOOTSTRAP_STATUS=configured")
     else:
-        print(f"WSL OpenCode autostart already configured: {TASK_NAME}")
+        print(f"WSL OpenCode startup already configured: {startup_dir() / STARTUP_BATCH_NAME}")
         print("BOOTSTRAP_STATUS=already-configured")
     return 0
 

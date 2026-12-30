@@ -223,8 +223,20 @@ EOF
     # Persist the server password so client sign-in survives service restarts
     local env_dir="/etc/opencode"
     local env_file="$env_dir/server.env"
-    if [[ ! -s "$env_file" ]] || ! grep -q '^OPENCODE_SERVER_PASSWORD=' "$env_file"; then
-        local server_password="${OPENCODE_SERVER_PASSWORD_SECRET:-}"
+    local env_changed=false
+    local server_password=""
+    if [[ -s "$env_file" ]]; then
+        server_password=$(sed -n 's/^OPENCODE_PASSWORD=//p' "$env_file" | head -n 1)
+        if [[ -z "$server_password" ]]; then
+            server_password=$(sed -n 's/^OPENCODE_SERVER_PASSWORD=//p' "$env_file" | head -n 1)
+        fi
+        if [[ -n "$server_password" && ! "$server_password" =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
+            warn "Ignoring invalid OpenCode server password in $env_file"
+            server_password=""
+        fi
+    fi
+    if [[ -z "$server_password" ]]; then
+        server_password="${OPENCODE_PASSWORD_SECRET:-}"
         if [[ ! "$server_password" =~ ^[A-Za-z0-9._~+/=-]+$ ]]; then
             if [[ -n "$server_password" ]]; then
                 warn "Ignoring invalid WSL_OPENCODE_SECRET value; generating a random password instead"
@@ -237,12 +249,19 @@ EOF
         else
             log "Using OpenCode server password from Bitwarden secret WSL_OPENCODE_SECRET"
         fi
+    fi
+    local desired_env="OPENCODE_PASSWORD=$server_password"
+    if [[ ! -f "$env_file" || "$(cat "$env_file")" != "$desired_env" ]]; then
         mkdir -p "$env_dir" || error_exit "Failed to create $env_dir"
         chmod 700 "$env_dir" || error_exit "Failed to chmod $env_dir"
-        printf 'OPENCODE_SERVER_PASSWORD=%s\n' "$server_password" > "$env_file" \
-            || error_exit "Failed to write $env_file"
-        chmod 600 "$env_file" || error_exit "Failed to chmod $env_file"
+        local env_tmp="$env_file.tmp"
+        printf '%s\n' "$desired_env" > "$env_tmp" || error_exit "Failed to write $env_tmp"
+        chmod 600 "$env_tmp" || error_exit "Failed to chmod $env_tmp"
+        mv "$env_tmp" "$env_file" || error_exit "Failed to replace $env_file"
+        env_changed=true
+        log "Updated OpenCode server password file: $env_file"
     fi
+    chmod 600 "$env_file" || error_exit "Failed to chmod $env_file"
 
     local unit_desired
     unit_desired=$(cat <<EOF
@@ -282,11 +301,14 @@ EOF
         systemctl enable "$unit_name" || error_exit "Failed to enable $unit_name"
         log "Enabled $unit_name"
     fi
-    if [[ "$unit_changed" == true ]] || ! systemctl is-active --quiet "$unit_name"; then
+    if [[ "$unit_changed" == true || "$env_changed" == true ]] || ! systemctl is-active --quiet "$unit_name"; then
         systemctl restart "$unit_name" || error_exit "Failed to start $unit_name"
         log "Started $unit_name"
     fi
 
+    log "OpenCode server: http://127.0.0.1:4096"
+    log "OpenCode Desktop: Settings -> Servers -> Add server (URL http://127.0.0.1:4096)"
+    log "OpenCode server password: sudo cat /etc/opencode/server.env"
     log "OpenCode setup completed for $target_user"
 }
 

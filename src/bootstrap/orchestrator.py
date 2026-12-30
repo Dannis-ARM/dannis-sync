@@ -60,6 +60,8 @@ class BootstrapOrchestrator:
                     elapsed = time.perf_counter() - step_start if step_start is not None else 0.0
                     event = "step_done" if marker == "BOOTSTRAP_STEP_DONE" else "step_failed"
                     self._emit(event, label=step, elapsed=elapsed)
+            elif line.startswith("BOOTSTRAP_NOTICE "):
+                self._emit("notice", label=line.removeprefix("BOOTSTRAP_NOTICE ").strip())
             elif runner._VERBOSE:
                 print(line)
 

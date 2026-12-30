@@ -96,6 +96,7 @@ EVENT_RENDERERS = {
     "step_failed": lambda d: console.print(
         f"    [red]✗[/red] {d['label']} [dim]({format_duration(d['elapsed'])})[/dim]"
     ),
+    "notice": lambda d: console.print(f"  [cyan]ℹ[/cyan] {d['label']}"),
     "software_already_installed": lambda d: console.print(
         f"  {STATUS_STYLE[d.get('status', 'already-installed')]} "
         f"[dim]({format_duration(d['elapsed'])})[/dim]"

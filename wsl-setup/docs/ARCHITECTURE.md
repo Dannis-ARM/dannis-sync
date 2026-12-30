@@ -43,7 +43,7 @@ wsl-setup/
      `[user] default=<user>`, podman shared mount unit); terminates the distro only when `wsl.conf` changed
    - `setup-clash.sh` -> `install-with-proxy.sh` -> `setup-dotfiles.sh` -> `install-opencode.sh`
    - Skips Matt Pocock skills installation when all listed entries are tracked by OpenCode and have a local `SKILL.md`
-   - Seeds `/etc/opencode/server.env` from the Windows `bwsw get WSL_OPENCODE_SECRET` secret; if unavailable, generates a random password and warns where to read it
+   - Seeds `/etc/opencode/server.env` (`OPENCODE_PASSWORD`) from the Windows `bwsw get WSL_OPENCODE_SECRET` secret; if unavailable, generates a random password and warns where to read it
    - Configures `XDG_RUNTIME_DIR` in `~/.bashrc` and enables systemd linger for the default user
    - Verifies default user, systemd, `crond`, root mount propagation, user linger, OpenCode CLI and skills CLI versions
    - Removes the staging directory

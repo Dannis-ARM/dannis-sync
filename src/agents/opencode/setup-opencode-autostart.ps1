@@ -16,6 +16,12 @@ if (-not (Test-Path $opencode)) {
     exit 1
 }
 
+function Write-OpenCodeServiceHint {
+    $serviceUrl = (& $opencode service status 2>$null | Out-String).Trim()
+    if ($serviceUrl) { Write-Host "OpenCode service URL: $serviceUrl" }
+    Write-Host "OpenCode Desktop: Settings -> Servers -> Add server"
+}
+
 $startupDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup"
 $shortcutPath = Join-Path $startupDir "OpenCode Service.lnk"
 $arguments = "service start"
@@ -26,6 +32,7 @@ if (Test-Path $shortcutPath) {
     if ($existing.TargetPath -eq $opencode -and $existing.Arguments -eq $arguments) {
         Write-Output 'BOOTSTRAP_STATUS=already-configured'
         Write-Host "OpenCode service autostart already configured: $shortcutPath"
+        Write-OpenCodeServiceHint
         exit 0
     }
 }
@@ -40,5 +47,6 @@ $shortcut.Description = "Start the OpenCode background service at logon"
 $shortcut.Save()
 
 Write-Host "Configured OpenCode service autostart: $shortcutPath"
+Write-OpenCodeServiceHint
 
 Write-Output 'BOOTSTRAP_STATUS=configured'
