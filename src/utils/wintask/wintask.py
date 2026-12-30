@@ -19,6 +19,22 @@ DEFAULT_RESTART_INTERVAL = 1  # minutes
 DEFAULT_MULTIPLE_INSTANCES = "IgnoreNew"
 DEFAULT_RUN_LEVEL = "Limited"
 
+WEEKDAYS = {
+    "Mon": "Monday",
+    "Tue": "Tuesday",
+    "Wed": "Wednesday",
+    "Thu": "Thursday",
+    "Fri": "Friday",
+    "Sat": "Saturday",
+    "Sun": "Sunday",
+}
+
+USER_FIELDS = {"PrincipalUserId", "TriggerUserId"}
+CASE_INSENSITIVE_FIELDS = {
+    "TaskName", "Execute", "WorkingDirectory", "TriggerClass",
+    "MultipleInstances", "LogonType", "RunLevel", "Description",
+}
+
 
 class TaskSpecError(ValueError):
     """Raised when requested task parameters are invalid."""
@@ -34,8 +50,18 @@ def _normalize_user(value) -> str:
     return str(value or "").rsplit("\\", 1)[-1].casefold()
 
 
-def _format_minutes(value: int) -> str:
-    return str(max(0, int(value)))
+def _field_matches(key: str, have, want) -> bool:
+    if key in USER_FIELDS:
+        return _normalize_user(have) == _normalize_user(want)
+    if key in CASE_INSENSITIVE_FIELDS:
+        return str(have or "").casefold() == str(want or "").casefold()
+    if key == "Arguments":
+        return (have or "") == (want or "")
+    if isinstance(want, bool):
+        return bool(have) is want
+    if isinstance(want, int):
+        return int(have or 0) == want
+    return have == want
 
 
 class TaskManager:
@@ -100,6 +126,9 @@ class TaskManager:
 
         workdir_p = Path(workdir).expanduser().absolute() if workdir else exe_p.parent
         current_user = TaskManager._resolve_user(user)
+        time_limit = max(0, int(time_limit))
+        restart_count = int(restart_count)
+        restart_interval = max(0, int(restart_interval))
 
         # Build action
         action_parts = [f"-Execute {_ps_quote(exe_p)}"]
@@ -114,19 +143,13 @@ class TaskManager:
             trigger_cmd = f"New-ScheduledTaskTrigger -Daily -At {_ps_quote(time_str)}"
             trigger_class = "MSFT_TaskDailyTrigger"
         elif trigger_type == "weekly":
-            day_map = {
-                "Mon": "Monday", "Tue": "Tuesday", "Wed": "Wednesday",
-                "Thu": "Thursday", "Fri": "Friday", "Sat": "Saturday", "Sun": "Sunday",
-            }
             days = []
             for raw_day in days_str.split(","):
                 day = raw_day.strip()
-                if day in day_map:
-                    days.append(day_map[day])
-                elif day in day_map.values():
-                    days.append(day)
-                else:
+                full_day = WEEKDAYS.get(day, day)
+                if full_day not in WEEKDAYS.values():
                     raise TaskSpecError(f"Invalid day: {day}")
+                days.append(full_day)
             trigger_cmd = (
                 f"New-ScheduledTaskTrigger -Weekly -At {_ps_quote(time_str)} "
                 f"-DaysOfWeek {','.join(days)}"
@@ -145,13 +168,9 @@ class TaskManager:
         if not battery_restrictions:
             settings_parts.append("-AllowStartIfOnBatteries")
             settings_parts.append("-DontStopIfGoingOnBatteries")
-        settings_parts.append(
-            f"-ExecutionTimeLimit (New-TimeSpan -Minutes {_format_minutes(time_limit)})"
-        )
-        settings_parts.append(f"-RestartCount {int(restart_count)}")
-        settings_parts.append(
-            f"-RestartInterval (New-TimeSpan -Minutes {_format_minutes(restart_interval)})"
-        )
+        settings_parts.append(f"-ExecutionTimeLimit (New-TimeSpan -Minutes {time_limit})")
+        settings_parts.append(f"-RestartCount {restart_count}")
+        settings_parts.append(f"-RestartInterval (New-TimeSpan -Minutes {restart_interval})")
         settings_parts.append(f"-MultipleInstances {multiple_instances}")
         if hidden:
             settings_parts.append("-Hidden")
@@ -197,9 +216,9 @@ class TaskManager:
             "Enabled": True,
             "DisallowStartIfOnBatteries": bool(battery_restrictions),
             "StopIfGoingOnBatteries": bool(battery_restrictions),
-            "ExecutionTimeMinutes": max(0, int(time_limit)),
-            "RestartCount": int(restart_count),
-            "RestartIntervalMinutes": max(0, int(restart_interval)),
+            "ExecutionTimeMinutes": time_limit,
+            "RestartCount": restart_count,
+            "RestartIntervalMinutes": restart_interval,
             "MultipleInstances": multiple_instances,
             "Hidden": bool(hidden),
         }
@@ -263,34 +282,19 @@ class TaskManager:
 
     @staticmethod
     def _task_matches(existing: dict, expected: dict) -> bool:
-        if not existing:
-            return False
+        return bool(existing) and all(
+            _field_matches(key, existing.get(key), want)
+            for key, want in expected.items()
+        )
 
-        user_keys = {"PrincipalUserId", "TriggerUserId"}
-        path_keys = {
-            "TaskName", "Execute", "WorkingDirectory", "TriggerClass",
-            "MultipleInstances", "LogonType", "RunLevel", "Description",
-        }
-        for key, want in expected.items():
-            have = existing.get(key)
-            if key in user_keys:
-                if _normalize_user(have) != _normalize_user(want):
-                    return False
-            elif key in path_keys:
-                if str(have or "").casefold() != str(want or "").casefold():
-                    return False
-            elif key == "Arguments":
-                if (have or "") != (want or ""):
-                    return False
-            elif isinstance(want, bool):
-                if bool(have) is not want:
-                    return False
-            elif isinstance(want, int):
-                if int(have or 0) != want:
-                    return False
-            elif have != want:
-                return False
-        return True
+    @staticmethod
+    def _register(ps_command: str, task_name: str) -> bool:
+        returncode, stdout, stderr = TaskManager._run_powershell(ps_command)
+        if returncode == 0:
+            logger.info(f"[+] Task '{task_name}' added successfully")
+            return True
+        logger.error(f"[X] Failed to add task: {stderr or stdout}")
+        return False
 
     @staticmethod
     def ensure_task(task_name, **kwargs):
@@ -307,66 +311,20 @@ class TaskManager:
             logger.error(f"[X] {e}")
             return None
 
-        if existing and TaskManager._task_matches(existing, spec):
-            logger.info(f"[=] Task '{task_name}' already configured ")
+        if TaskManager._task_matches(existing, spec):
+            logger.info(f"[=] Task '{task_name}' already configured")
             return "already-configured"
-
-        returncode, stdout, stderr = TaskManager._run_powershell(ps_command)
-        if returncode == 0:
-            logger.info(f"[+] Task '{task_name}' added successfully ")
-            return "configured"
-        logger.error(f"[X] Failed to add task: {stderr or stdout}")
-        return None
+        return "configured" if TaskManager._register(ps_command, task_name) else None
 
     @staticmethod
-    def add_task(
-        task_name,
-        exe_path,
-        args_str=None,
-        workdir=None,
-        trigger_type="daily",
-        time_str=None,
-        days_str=None,
-        user=None,
-        description=None,
-        hidden=False,
-        battery_restrictions=False,
-        time_limit=0,
-        restart_count=DEFAULT_RESTART_COUNT,
-        restart_interval=DEFAULT_RESTART_INTERVAL,
-        multiple_instances=DEFAULT_MULTIPLE_INSTANCES,
-        run_level=DEFAULT_RUN_LEVEL,
-    ):
+    def add_task(task_name, exe_path, **kwargs):
         """Register or update a scheduled task. Returns True on success."""
         try:
-            ps_command, _ = TaskManager._build_task_definition(
-                task_name=task_name,
-                exe_path=exe_path,
-                args_str=args_str,
-                workdir=workdir,
-                trigger_type=trigger_type,
-                time_str=time_str,
-                days_str=days_str,
-                user=user,
-                description=description,
-                hidden=hidden,
-                battery_restrictions=battery_restrictions,
-                time_limit=time_limit,
-                restart_count=restart_count,
-                restart_interval=restart_interval,
-                multiple_instances=multiple_instances,
-                run_level=run_level,
-            )
+            ps_command, _ = TaskManager._build_task_definition(task_name, exe_path, **kwargs)
         except TaskSpecError as e:
             logger.error(f"[X] {e}")
             return False
-
-        returncode, stdout, stderr = TaskManager._run_powershell(ps_command)
-        if returncode == 0:
-            logger.info(f"[+] Task '{task_name}' added successfully ")
-            return True
-        logger.error(f"[X] Failed to add task: {stderr or stdout}")
-        return False
+        return TaskManager._register(ps_command, task_name)
 
     @staticmethod
     def remove_task(task_name, skip_confirm=False):

@@ -55,7 +55,10 @@ def register_software() -> list[Software]:
         pre_check=check_command("scoop"),
     ).add_task(Task(
         name="Install Scoop",
-        script_path=src_dir / "install-scoop.ps1",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "irm get.scoop.sh -Proxy $env:HTTPS_PROXY | iex",
+        ],
     ))
 
     scoop_proxy = Software(
@@ -95,7 +98,10 @@ def register_software() -> list[Software]:
         pre_check=check_command("uv"),
     ).add_task(Task(
         name="Install uv",
-        script_path=src_dir / "sdk" / "python" / "install-uv.bat",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "irm https://astral.sh/uv/install.ps1 | iex",
+        ],
     ))
 
     node_pnpm = Software(
@@ -104,7 +110,10 @@ def register_software() -> list[Software]:
         pre_check=check_command("pnpm"),
     ).add_task(Task(
         name="Install pnpm",
-        script_path=src_dir / "sdk" / "node" / "install-pnpm.ps1",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "Set-Location $env:USERPROFILE; iwr https://get.pnpm.io/install.ps1 -UseBasicParsing | Invoke-Expression",
+        ],
     ))
 
     node_bun = Software(
@@ -113,7 +122,10 @@ def register_software() -> list[Software]:
         pre_check=check_command("bun"),
     ).add_task(Task(
         name="Install Bun",
-        script_path=src_dir / "sdk" / "node" / "install-bun.ps1",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "Set-Location $env:USERPROFILE; irm bun.sh/install.ps1 | iex",
+        ],
     ))
 
     # ------------------------------
@@ -197,7 +209,7 @@ def register_software() -> list[Software]:
         description="Set Clash Verge mixed port to 7890 and enable auto-launch",
     ).depends_on(clash_verge).add_task(Task(
         name="Configure Clash Verge port",
-        script_path=src_dir / "tools" / "clash-verge" / "configure-clash-verge.ps1",
+        script_path=src_dir / "tools" / "clash-verge" / "configure-clash-verge.py",
     ))
 
     # ------------------------------
@@ -227,7 +239,7 @@ def register_software() -> list[Software]:
         ),
     ).depends_on(node_pnpm).add_task(Task(
         name="Install Skills CLI",
-        script_path=src_dir / "agents" / "skills" / "install-skills.ps1",
+        command=["npm", "install", "-g", f"skills@{skills_version}" if skills_version else "skills"],
     ))
 
     claude_cfgs = Software(

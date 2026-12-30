@@ -35,14 +35,6 @@ class BootstrapOrchestrator:
         """Check if all dependencies of a Software are installed."""
         return all(dep in self.installed for dep in software.dependencies)
 
-    @staticmethod
-    def _task_label(task: Task) -> str:
-        if task.name:
-            return task.name
-        if task.command is not None:
-            return " ".join(task.command)
-        return task.script_path.name
-
     def _run_task(self, task: Task, configuration: bool = False) -> str | None:
         """Run a single Task, emitting its duration and success/failure.
 
@@ -50,27 +42,24 @@ class BootstrapOrchestrator:
         callback is attached. BOOTSTRAP_STEP_START/DONE/FAILED markers emitted
         by child scripts become live sub-step events with their own durations.
         """
-        label = self._task_label(task)
+        label = task.name
         start = time.perf_counter()
         output = None
         step_starts: dict[str, float] = {}
         streamed = self.on_event is not None and task.action is None
 
         def on_line(line: str) -> None:
-            if line.startswith("BOOTSTRAP_STEP_START "):
-                step = line.removeprefix("BOOTSTRAP_STEP_START ").strip()
-                step_starts[step] = time.perf_counter()
-                self._emit("step_start", label=step)
-            elif line.startswith("BOOTSTRAP_STEP_DONE "):
-                step = line.removeprefix("BOOTSTRAP_STEP_DONE ").strip()
-                step_start = step_starts.pop(step, None)
-                elapsed = time.perf_counter() - step_start if step_start is not None else 0.0
-                self._emit("step_done", label=step, elapsed=elapsed)
-            elif line.startswith("BOOTSTRAP_STEP_FAILED "):
-                step = line.removeprefix("BOOTSTRAP_STEP_FAILED ").strip()
-                step_start = step_starts.pop(step, None)
-                elapsed = time.perf_counter() - step_start if step_start is not None else 0.0
-                self._emit("step_failed", label=step, elapsed=elapsed)
+            if line.startswith("BOOTSTRAP_STEP_"):
+                marker, _, step = line.partition(" ")
+                step = step.strip()
+                if marker == "BOOTSTRAP_STEP_START":
+                    step_starts[step] = time.perf_counter()
+                    self._emit("step_start", label=step)
+                elif marker in {"BOOTSTRAP_STEP_DONE", "BOOTSTRAP_STEP_FAILED"}:
+                    step_start = step_starts.pop(step, None)
+                    elapsed = time.perf_counter() - step_start if step_start is not None else 0.0
+                    event = "step_done" if marker == "BOOTSTRAP_STEP_DONE" else "step_failed"
+                    self._emit(event, label=step, elapsed=elapsed)
             elif runner._VERBOSE:
                 print(line)
 
@@ -91,7 +80,7 @@ class BootstrapOrchestrator:
             self._emit("task_failed", label=label, elapsed=elapsed)
             raise
         elapsed = time.perf_counter() - start
-        statuses = [line.removeprefix("BOOTSTRAP_STATUS=") for line in (output or "").splitlines()
+        statuses = [line.split("=", 1)[1] for line in (output or "").splitlines()
                     if line.startswith("BOOTSTRAP_STATUS=")]
         status = statuses[-1] if statuses else None
         if status is not None and status not in {"configured", "already-configured"}:

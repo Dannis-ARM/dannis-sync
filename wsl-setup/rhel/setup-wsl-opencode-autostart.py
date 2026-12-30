@@ -39,9 +39,6 @@ def build_task_kwargs(distro_name: str) -> dict:
 
     system_root = os.environ.get("SystemRoot") or r"C:\Windows"
     wsl = str(Path(system_root) / "System32" / "wsl.exe")
-    username = os.environ.get("USERNAME", "")
-    domain = os.environ.get("USERDOMAIN", "")
-    user = f"{domain}\\{username}" if domain else username
     description = (
         f"Start {distro_name} at logon so opencode serve (127.0.0.1:4096) "
         "is always available"
@@ -55,12 +52,7 @@ def build_task_kwargs(distro_name: str) -> dict:
         "exe_path": pwsh,
         "args_str": action_arguments,
         "trigger_type": "logon",
-        "user": user,
         "description": description,
-        "restart_count": 3,
-        "restart_interval": 1,
-        "multiple_instances": "IgnoreNew",
-        "run_level": "Limited",
     }
 
 

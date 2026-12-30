@@ -3,7 +3,7 @@ Domain models for the bootstrap system.
 """
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional, List, Union
+from typing import Callable, Optional, List
 
 
 @dataclass
@@ -30,7 +30,7 @@ class Task:
             )
 
 
-PreCheck = Union[Callable[[], bool], str, None]
+PreCheck = Optional[Callable[[], bool]]
 
 
 @dataclass
@@ -59,9 +59,5 @@ class Software:
 
     def depends_on(self, *software: "Software") -> "Software":
         self.dependencies.extend(s.name for s in software)
-        return self
-
-    def with_pre_check(self, check: PreCheck) -> "Software":
-        self.pre_check = check
         return self
 

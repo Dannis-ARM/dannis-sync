@@ -71,35 +71,13 @@ def _run_streaming(cmd: list[str], on_line: OnLine, error_msg: str) -> str:
     return output
 
 
-def run_powershell_script(script_path: Path, capture_output: Optional[bool] = None,
-                          on_line: Optional[OnLine] = None) -> Optional[str]:
-    """Run a PowerShell script with execution policy bypass.
-
-    Args:
-        script_path: Path to the .ps1 script file
-        capture_output: Whether to capture output (None = auto based on log level)
-        on_line: Optional line callback; when set, output is streamed live
-
-    Returns:
-        Captured output if capture_output is True or on_line is set, else None
-
-    Raises:
-        ScriptNotFoundError: If the script file does not exist
-        ScriptRunnerError: If the script execution fails
-    """
-    if not script_path.exists():
-        error_msg = f"⚠ PowerShell script not found: {script_path}"
-        logger.warning(error_msg)
-        raise ScriptNotFoundError(error_msg)
-
-    cmd = [get_pwsh_path(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path)]
+def _run_process(cmd: list[str], capture_output: Optional[bool],
+                 on_line: Optional[OnLine], error_msg: str) -> Optional[str]:
+    """Run a command, streaming via on_line when given and raising on failure."""
     if on_line is not None:
-        return _run_streaming(cmd, on_line, f"✗ PowerShell script failed: {script_path.name}")
-
-    # Auto-detect: if not verbose, capture output
+        return _run_streaming(cmd, on_line, error_msg)
     if capture_output is None:
         capture_output = not _VERBOSE
-
     try:
         result = subprocess.run(
             cmd,
@@ -107,11 +85,10 @@ def run_powershell_script(script_path: Path, capture_output: Optional[bool] = No
             capture_output=capture_output,
             text=True,
             encoding="utf-8",
-            errors="replace"
+            errors="replace",
         )
         return result.stdout if capture_output else None
     except subprocess.CalledProcessError as e:
-        error_msg = f"✗ PowerShell script failed: {script_path.name}"
         logger.error(error_msg)
         if e.stdout:
             logger.error(f"   Output: {e.stdout}")
@@ -120,152 +97,53 @@ def run_powershell_script(script_path: Path, capture_output: Optional[bool] = No
         raise ScriptRunnerError(error_msg) from e
 
 
-def run_batch_script(script_path: Path, capture_output: Optional[bool] = None,
-                     on_line: Optional[OnLine] = None) -> Optional[str]:
-    """Run a Windows batch (.bat/.cmd) script.
-
-    Args:
-        script_path: Path to the .bat/.cmd script file
-        capture_output: Whether to capture output (None = auto based on log level)
-        on_line: Optional line callback; when set, output is streamed live
-
-    Returns:
-        Captured output if capture_output is True or on_line is set, else None
-
-    Raises:
-        ScriptNotFoundError: If the script file does not exist
-        ScriptRunnerError: If the script execution fails
-    """
+def _run_script_file(script_path: Path, label: str, cmd: list[str],
+                     capture_output: Optional[bool],
+                     on_line: Optional[OnLine]) -> Optional[str]:
     if not script_path.exists():
-        error_msg = f"⚠ Batch script not found: {script_path}"
+        error_msg = f"⚠ {label} script not found: {script_path}"
         logger.warning(error_msg)
         raise ScriptNotFoundError(error_msg)
+    return _run_process(cmd, capture_output, on_line, f"✗ {label} script failed: {script_path.name}")
 
+
+def run_powershell_script(script_path: Path, capture_output: Optional[bool] = None,
+                          on_line: Optional[OnLine] = None) -> Optional[str]:
+    """Run a PowerShell script with execution policy bypass."""
+    cmd = [get_pwsh_path(), "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script_path)]
+    return _run_script_file(script_path, "PowerShell", cmd, capture_output, on_line)
+
+
+def run_batch_script(script_path: Path, capture_output: Optional[bool] = None,
+                     on_line: Optional[OnLine] = None) -> Optional[str]:
+    """Run a Windows batch (.bat/.cmd) script."""
     cmd = ["cmd.exe", "/c", str(script_path)]
-    if on_line is not None:
-        return _run_streaming(cmd, on_line, f"✗ Batch script failed: {script_path.name}")
-
-    # Auto-detect: if not verbose, capture output
-    if capture_output is None:
-        capture_output = not _VERBOSE
-
-    try:
-        result = subprocess.run(
-            cmd,
-            check=True,
-            capture_output=capture_output,
-            text=True,
-            encoding="utf-8",
-            errors="replace"
-        )
-        return result.stdout if capture_output else None
-    except subprocess.CalledProcessError as e:
-        error_msg = f"✗ Batch script failed: {script_path.name}"
-        logger.error(error_msg)
-        raise ScriptRunnerError(error_msg) from e
+    return _run_script_file(script_path, "Batch", cmd, capture_output, on_line)
 
 
 def run_python_script(script_path: Path, capture_output: Optional[bool] = None,
                       on_line: Optional[OnLine] = None) -> Optional[str]:
     """Run a Python (.py) script with the current interpreter."""
-    if not script_path.exists():
-        error_msg = f"? Python script not found: {script_path}"
-        logger.warning(error_msg)
-        raise ScriptNotFoundError(error_msg)
-
     cmd = [sys.executable, "-u", str(script_path)]
-    if on_line is not None:
-        return _run_streaming(cmd, on_line, f"? Python script failed: {script_path.name}")
-
-    if capture_output is None:
-        capture_output = not _VERBOSE
-
-    try:
-        result = subprocess.run(
-            cmd,
-            check=True,
-            capture_output=capture_output,
-            text=True,
-            encoding="utf-8",
-            errors="replace"
-        )
-        return result.stdout if capture_output else None
-    except subprocess.CalledProcessError as e:
-        error_msg = f"? Python script failed: {script_path.name}"
-        logger.error(error_msg)
-        if e.stdout:
-            logger.error(f"   Output: {e.stdout}")
-        if e.stderr:
-            logger.error(f"   Error: {e.stderr}")
-        raise ScriptRunnerError(error_msg) from e
+    return _run_script_file(script_path, "Python", cmd, capture_output, on_line)
 
 
 def run_command(command: list[str], capture_output: Optional[bool] = None,
                 on_line: Optional[OnLine] = None) -> Optional[str]:
-    """Run a shell command via cmd.exe (scoop shims are .cmd files).
-
-    Args:
-        command: Command and args as a list of strings
-        capture_output: Whether to capture output (None = auto based on log level)
-        on_line: Optional line callback; when set, output is streamed live
-
-    Returns:
-        Captured output if capture_output is True or on_line is set, else None
-
-    Raises:
-        ScriptRunnerError: If the command execution fails
-    """
+    """Run a shell command via cmd.exe (scoop shims are .cmd files)."""
     cmd = ["cmd.exe", "/c", *command]
-    if on_line is not None:
-        return _run_streaming(cmd, on_line, f"✗ Command failed: {' '.join(command)}")
-
-    if capture_output is None:
-        capture_output = not _VERBOSE
-
-    try:
-        result = subprocess.run(
-            cmd,
-            check=True,
-            capture_output=capture_output,
-            text=True,
-            encoding="utf-8",
-            errors="replace"
-        )
-        return result.stdout if capture_output else None
-    except subprocess.CalledProcessError as e:
-        error_msg = f"✗ Command failed: {' '.join(command)}"
-        logger.error(error_msg)
-        if e.stdout:
-            logger.error(f"   Output: {e.stdout}")
-        if e.stderr:
-            logger.error(f"   Error: {e.stderr}")
-        raise ScriptRunnerError(error_msg) from e
+    return _run_process(cmd, capture_output, on_line, f"✗ Command failed: {' '.join(command)}")
 
 
 def run_script(script_path: Path, capture_output: Optional[bool] = None,
                on_line: Optional[OnLine] = None) -> Optional[str]:
-    """Run a script based on its file extension.
-
-    Args:
-        script_path: Path to the script file
-        capture_output: Whether to capture output (None = auto based on log level)
-        on_line: Optional line callback; when set, output is streamed live
-
-    Returns:
-        Captured output if capture_output is True or on_line is set, else None
-
-    Raises:
-        ScriptNotFoundError: If the script file does not exist
-        ScriptRunnerError: If the script execution fails or the file type is unsupported
-    """
+    """Run a script based on its file extension."""
     suffix = script_path.suffix.lower()
-
     if suffix == ".ps1":
         return run_powershell_script(script_path, capture_output, on_line)
-    elif suffix in {".bat", ".cmd"}:
+    if suffix in {".bat", ".cmd"}:
         return run_batch_script(script_path, capture_output, on_line)
-    elif suffix == ".py":
+    if suffix == ".py":
         return run_python_script(script_path, capture_output, on_line)
-    else:
-        raise ScriptRunnerError(f"Unsupported script type: {suffix}")
+    raise ScriptRunnerError(f"Unsupported script type: {suffix}")
 

@@ -62,44 +62,56 @@ def setup_logging(verbose: bool):
 logger = logging.getLogger(__name__)
 
 
-def _load_proxy_ports(project_root: Path) -> list[int]:
-    """Read the proxy port list from versions.json, falling back to defaults."""
-    versions_path = project_root / "src" / "versions.json"
+def _load_proxy_ports(project_root: Path) -> list[int] | None:
+    """Read proxy ports from versions.json, or None to use defaults."""
     try:
-        with open(versions_path, encoding="utf-8") as f:
-            data = json.load(f)
+        data = json.loads((project_root / "src" / "versions.json").read_text(encoding="utf-8"))
         return data.get("proxy_ports")
     except (OSError, json.JSONDecodeError):
         return None
 
 
+def _render_skipped(d: dict) -> None:
+    console.print(f"[bold cyan][{d['index']}/{d['total']}][/bold cyan] [bold]{d['name']}[/bold]")
+    console.print(f"  [yellow]⚠ skipped (missing: {', '.join(d['missing'])})[/yellow]")
+
+
+EVENT_RENDERERS = {
+    "software_start": lambda d: console.print(
+        f"[bold cyan][{d['index']}/{d['total']}][/bold cyan] [bold]{d['name']}[/bold]"
+    ),
+    "task_done": lambda d: console.print(
+        f"  [green]✓[/green] {d['label']} {STATUS_STYLE.get(d.get('status'), '')} "
+        f"[dim]({format_duration(d['elapsed'])})[/dim]"
+    ),
+    "task_failed": lambda d: console.print(
+        f"  [red]✗[/red] {d['label']} [dim]({format_duration(d['elapsed'])})[/dim]"
+    ),
+    "step_start": lambda d: console.print(
+        f"    [cyan]→[/cyan] [dim]{d['label']}[/dim]"
+    ),
+    "step_done": lambda d: console.print(
+        f"    [green]✓[/green] {d['label']} [dim]({format_duration(d['elapsed'])})[/dim]"
+    ),
+    "step_failed": lambda d: console.print(
+        f"    [red]✗[/red] {d['label']} [dim]({format_duration(d['elapsed'])})[/dim]"
+    ),
+    "software_already_installed": lambda d: console.print(
+        f"  {STATUS_STYLE[d.get('status', 'already-installed')]} "
+        f"[dim]({format_duration(d['elapsed'])})[/dim]"
+    ),
+    "software_failed": lambda d: console.print("  [red]✗ failed[/red]"),
+    "software_disabled": lambda d: console.print("  [dim]- disabled[/dim]"),
+    "software_skipped": _render_skipped,
+}
+
+
 def _make_event_handler():
     """Return the orchestrator event callback that renders the software/task tree."""
     def on_event(event: str, data: dict) -> None:
-        if event == "software_start":
-            index, total = data["index"], data["total"]
-            console.print(f"[bold cyan][{index}/{total}][/bold cyan] [bold]{data['name']}[/bold]")
-        elif event == "task_done":
-            console.print(f"  [green]✓[/green] {data['label']} {STATUS_STYLE.get(data.get('status'), '')} [dim]({format_duration(data['elapsed'])})[/dim]")
-        elif event == "task_failed":
-            console.print(f"  [red]✗[/red] {data['label']} [dim]({format_duration(data['elapsed'])})[/dim]")
-        elif event == "step_start":
-            console.print(f"    [cyan]→[/cyan] [dim]{data['label']}[/dim]")
-        elif event == "step_done":
-            console.print(f"    [green]✓[/green] {data['label']} [dim]({format_duration(data['elapsed'])})[/dim]")
-        elif event == "step_failed":
-            console.print(f"    [red]✗[/red] {data['label']} [dim]({format_duration(data['elapsed'])})[/dim]")
-        elif event == "software_already_installed":
-            console.print(f"  {STATUS_STYLE[data.get('status', 'already-installed')]} [dim]({format_duration(data['elapsed'])})[/dim]")
-        elif event == "software_failed":
-            console.print(f"  [red]✗ failed[/red]")
-        elif event == "software_disabled":
-            console.print(f"  [dim]- disabled[/dim]")
-        elif event == "software_skipped":
-            index, total = data["index"], data["total"]
-            missing = ", ".join(data["missing"])
-            console.print(f"[bold cyan][{index}/{total}][/bold cyan] [bold]{data['name']}[/bold]")
-            console.print(f"  [yellow]⚠ skipped (missing: {missing})[/yellow]")
+        render = EVENT_RENDERERS.get(event)
+        if render:
+            render(data)
     return on_event
 
 

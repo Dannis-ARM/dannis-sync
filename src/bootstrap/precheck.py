@@ -188,40 +188,11 @@ def ensure_scoop_bucket(bucket: str) -> Callable[[], None]:
 
 
 def run_pre_check(check) -> bool:
-    """Run a pre-check (callable or command string).
-
-    Args:
-        check: Can be:
-            - Callable[[], bool]: Returns True if already installed
-            - str: Command to run (exit code 0 = already installed)
-            - None: Always returns False (never skip)
-
-    Returns:
-        True if already installed (skip), False otherwise
-    """
+    """Run a pre-check callable; a failing check means the item must be installed."""
     if check is None:
         return False
-
-    if callable(check):
-        try:
-            return check()
-        except Exception as e:
-            logger.debug(f"⚠ Pre-check callable failed: {e}, will run installation")
-            return False
-
-    if isinstance(check, str):
-        try:
-            result = subprocess.run(
-                check,
-                shell=True,
-                capture_output=True,
-                timeout=10
-            )
-            # Exit code 0 = already installed
-            return result.returncode == 0
-        except (subprocess.TimeoutExpired, subprocess.SubprocessError) as e:
-            logger.debug(f"⚠ Pre-check command failed: {e}, will run installation")
-            return False
-
-    # Unknown type, don't skip
-    return False
+    try:
+        return bool(check())
+    except Exception as e:
+        logger.debug("⚠ Pre-check failed: %s, will run installation", e)
+        return False

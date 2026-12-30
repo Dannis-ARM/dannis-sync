@@ -1,16 +1,6 @@
-# clashon.ps1 - Turn on proxy using Clash
+# clashon.ps1 - Turn on proxy using Clash (current process only)
 $proxyUrl = "http://127.0.0.1:7890"
-
-# Set in current PowerShell session
-$env:HTTP_PROXY = $proxyUrl
-$env:HTTPS_PROXY = $proxyUrl
-$env:ALL_PROXY = $proxyUrl
-$env:http_proxy = $proxyUrl
-$env:https_proxy = $proxyUrl
-$env:all_proxy = $proxyUrl
-
-# NO_PROXY - Domains that bypass proxy
-$noProxyList = @(
+$noProxy = @(
     "localhost", "127.0.0.1", "::1",
     ".cn",
     ".baidu.com",
@@ -23,23 +13,13 @@ $noProxyList = @(
     ".bytedance.com", ".toutiao.com", ".douyin.com", ".volces.com", ".ark.cn-beijing.volcesapi.com",
     ".tsinghua.edu.cn", ".edu.cn", ".ac.cn",
     ".xiaomi.com", ".huawei.com"
-)
-$noProxyStr = $noProxyList -join ","
-$env:NO_PROXY = $noProxyStr
-$env:no_proxy = $noProxyStr
+) -join ","
 
-# Also set at Process level for robust propagation in the current terminal process block
-[Environment]::SetEnvironmentVariable("HTTP_PROXY", $proxyUrl, "Process")
-[Environment]::SetEnvironmentVariable("HTTPS_PROXY", $proxyUrl, "Process")
-[Environment]::SetEnvironmentVariable("ALL_PROXY", $proxyUrl, "Process")
-[Environment]::SetEnvironmentVariable("http_proxy", $proxyUrl, "Process")
-[Environment]::SetEnvironmentVariable("https_proxy", $proxyUrl, "Process")
-[Environment]::SetEnvironmentVariable("all_proxy", $proxyUrl, "Process")
-[Environment]::SetEnvironmentVariable("NO_PROXY", $noProxyStr, "Process")
-[Environment]::SetEnvironmentVariable("no_proxy", $noProxyStr, "Process")
-
-if ([string]::IsNullOrEmpty($env:HTTP_PROXY)) {
-    Write-Host "Proxy Status: OFF"
-} else {
-    Write-Host "Proxy Status: ON -> $env:HTTP_PROXY"
+foreach ($name in "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy") {
+    Set-Item "Env:$name" $proxyUrl
 }
+foreach ($name in "NO_PROXY", "no_proxy") {
+    Set-Item "Env:$name" $noProxy
+}
+
+Write-Host "Proxy Status: ON -> $proxyUrl"

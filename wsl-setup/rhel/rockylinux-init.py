@@ -197,17 +197,18 @@ def resolve_opencode_server_secret() -> str:
     if os.name == "nt":
         command = ["cmd", "/c", *command]
     try:
-        result = subprocess.run(command, capture_output=True, text=True, check=False)
-    except OSError:
+        result = subprocess.run(command, capture_output=True, text=True, check=True)
+        value = json.loads(result.stdout)["matches"][0]["value"]
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError, KeyError, IndexError):
         return ""
-    if result.returncode != 0:
+    if not isinstance(value, str) or value.strip() == "null":
         return ""
-    try:
-        payload = json.loads(result.stdout or "")
-        value = payload["matches"][0]["value"]
-    except (json.JSONDecodeError, KeyError, IndexError, TypeError):
-        return ""
-    return value.strip() if isinstance(value, str) and value.strip() != "null" else ""
+    return value.strip()
+
+
+def _version_of(output: str) -> str:
+    """Extract the version token from `<tool> --version` output."""
+    return output.split()[-1].lstrip("v") if output else ""
 
 
 def wait_for_systemd(distro: str) -> None:
@@ -259,8 +260,7 @@ def verify_all(distro: str, user: str, opencode_version: str, skills_version: st
         capture=True,
     )
     actual = (result.stdout or b"").decode("utf-8", "replace").strip()
-    actual_version = actual.split()[-1].lstrip("v") if actual else ""
-    if actual_version != opencode_version.lstrip("v"):
+    if _version_of(actual) != opencode_version.lstrip("v"):
         sys.exit(
             f"Error: opencode version mismatch (expected {opencode_version}, got {actual!r})"
         )
@@ -272,11 +272,9 @@ def verify_all(distro: str, user: str, opencode_version: str, skills_version: st
         capture=True,
     )
     actual = (result.stdout or b"").decode("utf-8", "replace").strip()
-    actual_version = actual.split()[-1].lstrip("v") if actual else ""
-    if actual_version != skills_version.lstrip("v"):
+    if _version_of(actual) != skills_version.lstrip("v"):
         sys.exit(f"Error: skills version mismatch (expected {skills_version}, got {actual!r})")
     print(f"event=verified check=skills_cli value={actual}")
-
 
     # Rootless podman bind mount smoke test (image is cached after first run; pull uses proxy)
     test_cmd = (
