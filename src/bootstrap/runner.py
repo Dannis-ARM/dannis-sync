@@ -5,6 +5,7 @@ import os
 import subprocess
 import logging
 import shutil
+import sys
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -164,6 +165,41 @@ def run_batch_script(script_path: Path, capture_output: Optional[bool] = None,
         raise ScriptRunnerError(error_msg) from e
 
 
+def run_python_script(script_path: Path, capture_output: Optional[bool] = None,
+                      on_line: Optional[OnLine] = None) -> Optional[str]:
+    """Run a Python (.py) script with the current interpreter."""
+    if not script_path.exists():
+        error_msg = f"? Python script not found: {script_path}"
+        logger.warning(error_msg)
+        raise ScriptNotFoundError(error_msg)
+
+    cmd = [sys.executable, "-u", str(script_path)]
+    if on_line is not None:
+        return _run_streaming(cmd, on_line, f"? Python script failed: {script_path.name}")
+
+    if capture_output is None:
+        capture_output = not _VERBOSE
+
+    try:
+        result = subprocess.run(
+            cmd,
+            check=True,
+            capture_output=capture_output,
+            text=True,
+            encoding="utf-8",
+            errors="replace"
+        )
+        return result.stdout if capture_output else None
+    except subprocess.CalledProcessError as e:
+        error_msg = f"? Python script failed: {script_path.name}"
+        logger.error(error_msg)
+        if e.stdout:
+            logger.error(f"   Output: {e.stdout}")
+        if e.stderr:
+            logger.error(f"   Error: {e.stderr}")
+        raise ScriptRunnerError(error_msg) from e
+
+
 def run_command(command: list[str], capture_output: Optional[bool] = None,
                 on_line: Optional[OnLine] = None) -> Optional[str]:
     """Run a shell command via cmd.exe (scoop shims are .cmd files).
@@ -228,6 +264,8 @@ def run_script(script_path: Path, capture_output: Optional[bool] = None,
         return run_powershell_script(script_path, capture_output, on_line)
     elif suffix in {".bat", ".cmd"}:
         return run_batch_script(script_path, capture_output, on_line)
+    elif suffix == ".py":
+        return run_python_script(script_path, capture_output, on_line)
     else:
         raise ScriptRunnerError(f"Unsupported script type: {suffix}")
 

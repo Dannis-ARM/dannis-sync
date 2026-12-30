@@ -8,12 +8,12 @@ wsl-setup/
     ├── setup-wsl.ps1            # Manual entrypoint composing the phases below
     ├── check-wsl-prereqs.ps1    # Windows build / WSL / Clash 7890 checks
     ├── setup-wslconfig.ps1      # Applies .wslconfig with -Shutdown
-    ├── configure-wslconfig.ps1  # Idempotent merge of %USERPROFILE%\.wslconfig (memory/swap/mirrored/sparseVhd)
+    ├── configure-wslconfig.ps1  # Idempotent merge of %USERPROFILE%\.wslconfig (instanceIdleTimeout/memory/swap/mirrored/sparseVhd)
     ├── install-rocklinux.ps1    # Import Rocky 9 WSL 2 image (checksum, os-release check, cleanup)
     ├── set-wsl-default.ps1      # Set default WSL distro
     ├── init-wsl.ps1             # Run rockylinux-init.py with Python resolved from PATH
     ├── rockylinux-init.py       # Idempotent orchestration; stages assets via tar over stdin (no /mnt)
-    ├── setup-wsl-opencode-autostart.ps1 # Windows logon task keeping WSL alive for opencode-serve
+    ├── setup-wsl-opencode-autostart.py # Windows logon task booting WSL for opencode-serve (via wintask.py)
     └── init-scripts/
         ├── common.sh            # Shared helpers (logging, error handling, root check)
         ├── configure-wslconf.sh # Overwrite /etc/wsl.conf + podman shared mount systemd unit
@@ -47,10 +47,12 @@ wsl-setup/
    - Configures `XDG_RUNTIME_DIR` in `~/.bashrc` and enables systemd linger for the default user
    - Verifies default user, systemd, `crond`, root mount propagation, user linger, OpenCode CLI and skills CLI versions
    - Removes the staging directory
-6. `setup-wsl-opencode-autostart.ps1`: registers the `WSL-OpenCode-Serve` logon scheduled
-   task (hidden VBS wrapper running `wsl.exe -d <distro> --exec /bin/sleep infinity`) so
-   WSL stays running and systemd keeps the enabled `opencode-serve` unit on 127.0.0.1:4096
-   reachable; reports `already-configured` when the wrapper and task already match
+6. `setup-wsl-opencode-autostart.py`: ensures the `WSL-OpenCode-Serve` logon scheduled
+   task via `src/utils/wintask/wintask.py` (hidden PowerShell 7 process running
+   `wsl.exe -d <distro> --exec /bin/true`) to boot WSL at logon; with
+   `instanceIdleTimeout=-1` in `.wslconfig`, WSL stays running and systemd keeps the
+   enabled `opencode-serve` unit on 127.0.0.1:4096 reachable. Removes the legacy VBS
+   wrapper and reports `already-configured` when the task already matches
 
 Bootstrap registers the five phases above as separate Tasks so each prints its own status and
 duration. Inside `rockylinux-init.py`, phases emit `BOOTSTRAP_STEP_*` markers (when

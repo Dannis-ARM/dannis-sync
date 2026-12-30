@@ -4,6 +4,7 @@
 Idempotently merges WSL 2 resource/network settings into %USERPROFILE%\.wslconfig.
 
 .DESCRIPTION
+- [general] instanceIdleTimeout=-1 (disable WSL distro auto shutdown)
 - memory = physical RAM x 50% (rounded up to whole GB)
 - swap   = memory x 25% (rounded up to whole GB)
 - networkingMode=mirrored, autoProxy=true, autoMemoryReclaim=gradual, sparseVhd=true
@@ -80,6 +81,9 @@ function Merge-IniContent {
 
 $mem = Get-WslMemorySettings
 $desired = [ordered]@{
+    "general"      = [ordered]@{
+        instanceIdleTimeout = "-1"
+    }
     "wsl2"         = [ordered]@{
         memory         = "$($mem.MemoryGB)GB"
         swap           = "$($mem.SwapGB)GB"

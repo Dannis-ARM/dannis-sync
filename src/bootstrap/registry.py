@@ -338,7 +338,7 @@ def register_software() -> list[Software]:
         script_path=wsl_dir / "init-wsl.ps1",
     )).add_task(Task(
         name="Configure WSL OpenCode autostart",
-        script_path=wsl_dir / "setup-wsl-opencode-autostart.ps1",
+        script_path=wsl_dir / "setup-wsl-opencode-autostart.py",
     ))
 
     # ------------------------------
