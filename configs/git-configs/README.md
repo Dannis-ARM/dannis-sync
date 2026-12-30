@@ -9,7 +9,7 @@ single `include.path` entry. Machine-local overrides go after the include line
 in `~/.gitconfig`.
 
 - Windows: the `Git Config` bootstrap component runs
-  `src/tools/git/setup-git-config.ps1`.
+  `src/tools/git/setup-git-config.py`.
 - WSL: `wsl-setup/rhel/init-scripts/setup-dotfiles.sh` stages the same file and
   sets the include on the target user.
 

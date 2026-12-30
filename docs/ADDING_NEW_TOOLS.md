@@ -11,10 +11,14 @@ Create your script in the appropriate directory:
 - `src/tools/<your-tool>/` - For tools (PowerShell, GitHub CLI, etc.)
 - `src/agents/<your-tool>/` - For agents/CLI tools
 
+Prefer Python (`.py`) for script logic; use PowerShell only for Windows-native
+integration and Batch only for session environment variables or shims. For a
+single install command, use `Task(command=[...])` instead of a script file.
+
 Example:
 ```
 src/tools/my-new-tool/
-└── install-my-new-tool.ps1
+└── install-my-new-tool.py
 ```
 
 ### Step 2: Register the Software
@@ -28,7 +32,7 @@ my_new_tool = Software(
     description="What it does",
 ).add_task(Task(
     name="Install My New Tool",
-    script_path=src_dir / "tools" / "my-new-tool" / "install-my-new-tool.ps1",
+    script_path=src_dir / "tools" / "my-new-tool" / "install-my-new-tool.py",
 ))
 
 # 2. Add it to the INSTALL_ORDER list at the end
@@ -67,10 +71,10 @@ my_new_tool = Software(
     description="Multi-step install",
 ).add_task(Task(
     name="Step 1: Install base",
-    script_path=src_dir / "tools" / "my-new-tool" / "step1.ps1",
+    script_path=src_dir / "tools" / "my-new-tool" / "step1.py",
 )).add_task(Task(
     name="Step 2: Configure",
-    script_path=src_dir / "tools" / "my-new-tool" / "step2.ps1",
+    script_path=src_dir / "tools" / "my-new-tool" / "step2.py",
 ))
 ```
 

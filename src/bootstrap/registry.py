@@ -67,7 +67,7 @@ def register_software() -> list[Software]:
         description="Persist detected proxy into scoop config",
     ).depends_on(scoop).add_task(Task(
         name="Configure Scoop proxy",
-        script_path=src_dir / "tools" / "scoop" / "configure-scoop-proxy.ps1",
+        script_path=src_dir / "tools" / "scoop" / "configure-scoop-proxy.py",
     ))
 
     git_config = Software(
@@ -76,7 +76,7 @@ def register_software() -> list[Software]:
         description="Deploy shared .gitconfig and include it via include.path",
     ).add_task(Task(
         name="Deploy Git config",
-        script_path=src_dir / "tools" / "git" / "setup-git-config.ps1",
+        script_path=src_dir / "tools" / "git" / "setup-git-config.py",
     ))
 
     # ------------------------------
@@ -89,7 +89,7 @@ def register_software() -> list[Software]:
         pre_check=check_command("java"),
     ).add_task(Task(
         name="Install Java",
-        script_path=src_dir / "sdk" / "java" / "install-java.ps1",
+        script_path=src_dir / "sdk" / "java" / "install-java.py",
     ))
 
     python_uv = Software(
@@ -138,7 +138,7 @@ def register_software() -> list[Software]:
         pre_check=check_scoop("pwsh"),
     ).add_task(Task(
         name="Install PowerShell",
-        script_path=src_dir / "tools" / "pwsh" / "install-pwsh.ps1",
+        script_path=src_dir / "tools" / "pwsh" / "install-pwsh.py",
     ))
 
     github_cli = Software(
@@ -218,11 +218,22 @@ def register_software() -> list[Software]:
 
     claude_cli = Software(
         name="Claude CLI",
-        description="Anthropic Claude Code CLI + CC Switch",
+        description="Anthropic Claude Code CLI",
         pre_check=check_command("claude"),
     ).add_task(Task(
         name="Install Claude CLI",
-        script_path=src_dir / "agents" / "claude" / "install-cc.ps1",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "irm -Proxy $env:HTTPS_PROXY https://claude.ai/install.ps1 | iex",
+        ],
+    ))
+
+    cc_switch = Software(
+        name="CC Switch",
+        description="Claude Code provider switcher",
+    ).add_task(Task(
+        name="Install CC Switch",
+        script_path=src_dir / "agents" / "claude" / "install-cc-switch.py",
     ))
 
     # Claude Code skills themselves (tdd, handoff, etc.) are project-scoped
@@ -248,7 +259,7 @@ def register_software() -> list[Software]:
         description="Claude Code configs (statusline, notification hooks)",
     ).depends_on(claude_cli, jq).add_task(Task(
         name="Install Claude configs",
-        script_path=src_dir / "agents" / "claude" / "install-cc-cfgs.ps1",
+        script_path=src_dir / "agents" / "claude" / "install-cc-cfgs.py",
     ))
 
     opencode_desktop = Software(
@@ -257,7 +268,7 @@ def register_software() -> list[Software]:
         pre_check=check_file(r"%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-desktop.exe"),
     ).add_task(Task(
         name="Install OpenCode Desktop",
-        script_path=src_dir / "agents" / "opencode" / "install-opencode-desktop.ps1",
+        script_path=src_dir / "agents" / "opencode" / "install-opencode-desktop.py",
     ))
 
     opencode_cli_version = _load_pinned_version(src_dir, "opencode-cli")
@@ -271,7 +282,7 @@ def register_software() -> list[Software]:
         ),
     ).depends_on(node_bun).add_task(Task(
         name="Install OpenCode CLI",
-        script_path=src_dir / "agents" / "opencode" / "install-opencode-cli.ps1",
+        script_path=src_dir / "agents" / "opencode" / "install-opencode-cli.py",
     ))
 
     opencode_config = Software(
@@ -280,7 +291,7 @@ def register_software() -> list[Software]:
         description="Symlink global OpenCode config to repository",
     ).depends_on(opencode_cli).add_task(Task(
         name="Link OpenCode config",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-config.ps1",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-config.py",
     ))
 
     opencode_proxy = Software(
@@ -289,7 +300,7 @@ def register_software() -> list[Software]:
         description="Proxy environment for the OpenCode background service",
     ).depends_on(opencode_cli).add_task(Task(
         name="Configure OpenCode proxy",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-proxy.ps1",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-proxy.py",
     ))
 
     opencode_autostart = Software(
@@ -307,7 +318,7 @@ def register_software() -> list[Software]:
         description="Global Matt Pocock skills for OpenCode",
     ).depends_on(opencode_cli, skills_cli).add_task(Task(
         name="Configure OpenCode skills",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-skills.ps1",
+        script_path=src_dir / "agents" / "opencode" / "setup-opencode-skills.py",
     ))
 
     user_defined_skills = Software(
@@ -316,7 +327,7 @@ def register_software() -> list[Software]:
         description="Install user-authored skills for Codex, Claude Code and OpenCode",
     ).add_task(Task(
         name="Configure user-defined skills",
-        script_path=src_dir / "agents" / "skills" / "setup-user-defined-skills.ps1",
+        script_path=src_dir / "agents" / "skills" / "setup-user-defined-skills.py",
     ))
 
     codex_setup = Software(
@@ -377,6 +388,7 @@ def register_software() -> list[Software]:
         clash_verge_config,
         # Agents
         claude_cli,
+        cc_switch,
         skills_cli,
         claude_cfgs,
         opencode_desktop,
