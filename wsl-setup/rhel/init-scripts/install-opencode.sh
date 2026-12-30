@@ -21,10 +21,19 @@ main() {
 
     if [[ -f /usr/local/bin/clash-proxy.sh ]]; then
         . /usr/local/bin/clash-proxy.sh
-        clashon || error_exit "Proxy check failed; fix Clash/network and re-run."
     else
         error_exit "clashon/clashoff not found at /usr/local/bin/clash-proxy.sh"
     fi
+
+    # Only probe the proxy when a download is actually needed
+    local proxy_ready=false
+    ensure_proxy() {
+        if [[ "$proxy_ready" == true ]]; then
+            return 0
+        fi
+        clashon || error_exit "Proxy check failed; fix Clash/network and re-run."
+        proxy_ready=true
+    }
 
     local bun_bin="$user_home/.bun/bin"
     local local_bin="$user_home/.local/bin"
@@ -32,15 +41,16 @@ main() {
     run_user() {
         runuser -u "$target_user" -- env \
             HOME="$user_home" \
-            HTTP_PROXY="$HTTP_PROXY" HTTPS_PROXY="$HTTPS_PROXY" \
-            http_proxy="$http_proxy" https_proxy="$https_proxy" \
-            NO_PROXY="$NO_PROXY" no_proxy="$no_proxy" \
+            HTTP_PROXY="${HTTP_PROXY:-}" HTTPS_PROXY="${HTTPS_PROXY:-}" \
+            http_proxy="${http_proxy:-}" https_proxy="${https_proxy:-}" \
+            NO_PROXY="${NO_PROXY:-}" no_proxy="${no_proxy:-}" \
             PATH="$local_bin:$bun_bin:/usr/local/bin:/usr/bin:/bin" \
             "$@"
     }
 
     # 1. bun
     if [[ ! -x "$bun_bin/bun" ]]; then
+        ensure_proxy
         log "Installing bun for $target_user..."
         run_user bash -c 'curl -fsSL https://bun.sh/install | bash' \
             || error_exit "Failed to install bun for $target_user"
@@ -82,6 +92,7 @@ main() {
                 ;;
         esac
 
+        ensure_proxy
         local opencode_pkg="@opencode/cli-$opencode_platform"
         local opencode_tarball
         opencode_tarball=$(curl -fsSL --retry 3 --retry-delay 2 \
@@ -136,6 +147,7 @@ main() {
     if [[ "$current_skills" == "${skills_version#v}" ]]; then
         log "skills CLI $skills_version already installed"
     else
+        ensure_proxy
         log "Installing skills CLI $skills_version..."
         run_user "$bun_bin/bun" install -g --trust "skills@$skills_version" \
             || error_exit "Failed to install skills@$skills_version"
@@ -161,6 +173,7 @@ main() {
     ' <<<"$skills_json"; then
         log "Matt Pocock skills already installed for OpenCode"
     elif [[ $? == 2 ]]; then
+        ensure_proxy
         log "Installing Matt Pocock skills for OpenCode..."
         run_user "$bun_bin/bun" "$bun_bin/skills" add mattpocock/skills -a opencode -g -y \
             || error_exit "Failed to install Matt Pocock skills"

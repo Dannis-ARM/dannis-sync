@@ -191,6 +191,17 @@ def verify_wsl2(distro: str) -> None:
     sys.exit(f"Error: '{distro}' not found in wsl --list --verbose")
 
 
+def opencode_server_env_ready(distro: str) -> bool:
+    """Return True when /etc/opencode/server.env already holds a valid password."""
+    result = wsl_bash(
+        distro, "root",
+        "test -s /etc/opencode/server.env && "
+        "grep -Eq '^OPENCODE_(SERVER_)?PASSWORD=[A-Za-z0-9._~+/=-]+$' /etc/opencode/server.env",
+        check=False,
+    )
+    return result.returncode == 0
+
+
 def resolve_opencode_server_secret() -> str:
     """Look up WSL_OPENCODE_SECRET via Windows bwsw, returning '' on any failure."""
     command = ["bwsw", "get", "WSL_OPENCODE_SECRET"]
@@ -355,13 +366,14 @@ def main() -> None:
 
         # 6. OpenCode (bun + CLI + config + skills)
         with step("Install OpenCode"):
+            secret = "" if opencode_server_env_ready(args.distro) else resolve_opencode_server_secret()
             wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/install-opencode.sh",
                      env_vars={
                          "TARGET_USER": args.user,
                          **stage_env,
                          "OPENCODE_CLI_VERSION": opencode_version,
                          "SKILLS_VERSION": skills_version,
-                         "OPENCODE_PASSWORD_SECRET": resolve_opencode_server_secret(),
+                         "OPENCODE_PASSWORD_SECRET": secret,
                      })
 
         # 7. Verify
