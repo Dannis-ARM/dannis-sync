@@ -50,6 +50,9 @@ main() {
     [[ -x "$bun_bin/bun" ]] || error_exit "bun not found at $bun_bin/bun after install"
 
     # 2. OpenCode CLI (version check executed as the target user, not root)
+    # Install the single matching platform binary instead of the @opencode/cli wrapper:
+    # bun installs every linux-x64 optionalDependency (glibc/musl/baseline variants),
+    # downloading ~1 GB and taking 10+ minutes.
     local current_opencode=""
     if [[ -x "$bun_bin/opencode" ]]; then
         current_opencode=$(run_user "$bun_bin/opencode" --version 2>/dev/null || true)
@@ -57,9 +60,51 @@ main() {
     if [[ "$current_opencode" == *"$opencode_version"* ]]; then
         log "OpenCode CLI $opencode_version already installed"
     else
-        log "Installing OpenCode CLI $opencode_version..."
-        run_user "$bun_bin/bun" install -g --trust "@opencode/cli@$opencode_version" \
-            || error_exit "Failed to install @opencode/cli@$opencode_version"
+        local opencode_platform=""
+        case "$(uname -s):$(uname -m)" in
+            Linux:x86_64)
+                if grep -qw avx2 /proc/cpuinfo 2>/dev/null; then
+                    opencode_platform="linux-x64"
+                else
+                    opencode_platform="linux-x64-baseline"
+                fi
+                ;;
+            Linux:aarch64)
+                if ldd --version 2>&1 | grep -qi musl; then
+                    opencode_platform="linux-arm64-musl"
+                else
+                    opencode_platform="linux-arm64"
+                fi
+                ;;
+            *)
+                error_exit "Unsupported platform for OpenCode CLI: $(uname -s) $(uname -m)"
+                ;;
+        esac
+
+        local opencode_pkg="@opencode/cli-$opencode_platform"
+        local opencode_tarball
+        opencode_tarball=$(curl -fsSL --retry 3 --retry-delay 2 \
+            "https://registry.npmjs.org/${opencode_pkg//\//%2f}/$opencode_version" \
+            | jq -r '.dist.tarball // empty')
+        [[ -n "$opencode_tarball" ]] \
+            || error_exit "Failed to resolve tarball for $opencode_pkg@$opencode_version"
+
+        log "Installing OpenCode CLI $opencode_version ($opencode_platform)..."
+        local opencode_tmp="$user_home/.cache/opencode-cli-install"
+        run_user bash -c '
+            set -euo pipefail
+            tmp_dir="$1"
+            tarball_url="$2"
+            target="$3"
+            rm -rf "$tmp_dir"
+            mkdir -p "$tmp_dir" "$(dirname "$target")"
+            curl -fsSL --retry 3 --retry-delay 2 "$tarball_url" -o "$tmp_dir/cli.tgz"
+            tar -xzf "$tmp_dir/cli.tgz" -C "$tmp_dir"
+            rm -f "$target" "$(dirname "$target")/opencode2"
+            install -m 755 "$tmp_dir/package/bin/opencode" "$target"
+            rm -rf "$tmp_dir"
+        ' _ "$opencode_tmp" "$opencode_tarball" "$bun_bin/opencode" \
+            || error_exit "Failed to install $opencode_pkg@$opencode_version"
     fi
     current_opencode=$(run_user "$bun_bin/opencode" --version 2>/dev/null || true)
     [[ "$current_opencode" == *"$opencode_version"* ]] \
