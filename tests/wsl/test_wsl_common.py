@@ -3,7 +3,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src" / "wsl"))
 
 import wsl_common  # noqa: E402
@@ -17,7 +17,7 @@ def _load(name, relative):
     return module
 
 
-configure = _load("configure_wslconfig", "src/wsl/configure-wslconfig.py")
+configure = _load("configure_wslconfig", "src/wsl/configure_wslconfig.py")
 
 
 def test_decode_wsl_output_handles_utf16le_bom_and_nul():

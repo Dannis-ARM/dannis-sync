@@ -97,8 +97,8 @@ def build_asset_tar() -> bytes:
         None, read_repo_file("src/agents/opencode/configs/opencode.jsonc")
     )
 
-    assets["xtool/Containerfile"] = (None, read_repo_file("ios-setup/Containerfile"))
-    assets["xtool/xtool"] = (None, read_repo_file("ios-setup/xtool"))
+    assets["xtool/Containerfile"] = (None, read_repo_file("src/wsl/ios-setup/Containerfile"))
+    assets["xtool/xtool"] = (None, read_repo_file("src/wsl/ios-setup/xtool"))
     assets["bwsw/bwsw.py"] = (None, read_repo_file("src/utils/bwsw/bwsw.py"))
 
     buffer = io.BytesIO()
@@ -214,12 +214,12 @@ def main() -> None:
         # 1. Default user (wheel + sudoers)
         with step("Create default user"):
             wsl_bash(args.distro, "root",
-                     f"python3 {stage_dir}/init-scripts/create-user.py {shlex.quote(args.user)}")
+                     f"python3 {stage_dir}/init-scripts/create_user.py {shlex.quote(args.user)}")
 
         # 2. /etc/wsl.conf (systemd, interop, default user) + podman shared mount unit
         with step("Configure wsl.conf"):
             result = wsl_bash(
-                args.distro, "root", f"python3 {stage_dir}/init-scripts/configure-wslconf.py",
+                args.distro, "root", f"python3 {stage_dir}/init-scripts/configure_wslconf.py",
                 capture=True, env_vars={"TARGET_USER": args.user},
             )
             output = (result.stdout or b"").decode("utf-8", "replace")
@@ -232,22 +232,22 @@ def main() -> None:
 
         # 3. clashon/clashoff (mirrored only)
         with step("Configure clash proxy"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/setup-clash.py",
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/setup_clash.py",
                      env_vars={"TARGET_USER": args.user})
 
         # 4. Packages + system services (crond, podman shared mount, user linger)
         with step("Install packages"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install-with-proxy.py",
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install_with_proxy.py",
                      env_vars={"TARGET_USER": args.user})
 
         # 5. Dotfiles (repo is source of truth)
         with step("Deploy dotfiles"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/setup-dotfiles.py",
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/setup_dotfiles.py",
                      env_vars={"TARGET_USER": args.user, **stage_env})
 
         # 6. OpenCode (CLI, bws/bwsw, password, systemd service)
         with step("Install OpenCode"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install-opencode.py",
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install_opencode.py",
                      env_vars={
                          "TARGET_USER": args.user,
                          **stage_env,
@@ -260,7 +260,7 @@ def main() -> None:
         with step("Configure OpenCode and skills"):
             wsl_bash(
                 args.distro, "root",
-                f"python3 {stage_dir}/init-scripts/setup-opencode-config.py",
+                f"python3 {stage_dir}/init-scripts/setup_opencode_config.py",
                 env_vars={
                          "TARGET_USER": args.user,
                          **stage_env,
@@ -269,7 +269,7 @@ def main() -> None:
 
         # 7. xtool (AppImage + Podman image + launcher, all via clashon)
         with step("Install xtool"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install-xtool.py",
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install_xtool.py",
                      env_vars={
                          "TARGET_USER": args.user,
                          **stage_env,

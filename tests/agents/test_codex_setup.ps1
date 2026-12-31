@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-$setupPath = Join-Path $PSScriptRoot '../src/agents/codex/setup-codex.ps1'
+$setupPath = Join-Path $PSScriptRoot '../../src/agents/codex/setup-codex.ps1'
 $tokens = $null
 $parseErrors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile(

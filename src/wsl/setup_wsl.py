@@ -7,7 +7,7 @@ Phases:
 2. Merge %USERPROFILE%\\.wslconfig; shutdown WSL only if changed
 3. Import Rocky 9 WSL image if missing
 4. Set Rocky 9 as the default WSL distro
-5. Run rockylinux-init.py to converge the distro
+5. Run rockylinux_init.py to converge the distro
 6. Configure the OpenCode autostart batch
 
 Bootstrap runs these phases as separate Tasks; this script composes them for
@@ -39,13 +39,13 @@ def main() -> int:
 
     print("event=precheck_start")
     try:
-        run_phase("check-wsl-prereqs.py")
+        run_phase("check_wsl_prereqs.py")
         if not args.skip_wsl_config:
-            run_phase("configure-wslconfig.py")
-        run_phase("install-rocklinux.py", "--distro-name", args.distro_name)
-        run_phase("set-wsl-default.py", "--distro-name", args.distro_name)
-        run_phase("rockylinux-init.py", "-d", args.distro_name, "-u", args.user)
-        run_phase("setup-wsl-opencode-autostart.py", "--distro-name", args.distro_name)
+            run_phase("configure_wslconfig.py")
+        run_phase("install_rockylinux.py", "--distro-name", args.distro_name)
+        run_phase("set_wsl_default.py", "--distro-name", args.distro_name)
+        run_phase("rockylinux_init.py", "-d", args.distro_name, "-u", args.user)
+        run_phase("setup_wsl_opencode_autostart.py", "--distro-name", args.distro_name)
     except RuntimeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

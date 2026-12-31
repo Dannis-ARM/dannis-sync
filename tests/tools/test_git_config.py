@@ -4,10 +4,10 @@ import importlib.util
 import subprocess
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "setup_git_config",
-    ROOT / "src" / "tools" / "git" / "setup-git-config.py",
+    ROOT / "src" / "tools" / "git" / "setup_git_config.py",
 )
 git_config = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(git_config)

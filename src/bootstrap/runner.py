@@ -12,7 +12,7 @@ from typing import Callable, Optional
 
 logger = logging.getLogger(__name__)
 
-# Global verbose flag, set by bootstrap.py
+# Global verbose flag, set by run_bootstrap.py
 _VERBOSE = False
 
 OnLine = Callable[[str], None]

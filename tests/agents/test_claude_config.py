@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from zipfile import ZipFile
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load(name, relative):
@@ -17,9 +17,9 @@ def _load(name, relative):
     return module
 
 
-claude_config = _load("install_cc_cfgs", "src/agents/claude/install-cc-cfgs.py")
-cc_switch = _load("install_cc_switch", "src/agents/claude/install-cc-switch.py")
-scoop_proxy = _load("configure_scoop_proxy", "src/tools/scoop/configure-scoop-proxy.py")
+claude_config = _load("install_cc_cfgs", "src/agents/claude/install_cc_cfgs.py")
+cc_switch = _load("install_cc_switch", "src/agents/claude/install_cc_switch.py")
+scoop_proxy = _load("configure_scoop_proxy", "src/tools/scoop/configure_scoop_proxy.py")
 
 
 def test_claude_config_reports_status_and_preserves_hooks(tmp_path, monkeypatch, capsys):

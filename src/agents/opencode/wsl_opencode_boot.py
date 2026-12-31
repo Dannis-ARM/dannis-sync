@@ -15,7 +15,7 @@ from pathlib import Path
 LOG_PATH = (
     Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
     / "opencode"
-    / "wsl-opencode-boot.log"
+    / "wsl_opencode_boot.log"
 )
 
 

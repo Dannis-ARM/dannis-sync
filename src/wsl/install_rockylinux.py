@@ -125,7 +125,7 @@ def main() -> int:
     image_path.unlink(missing_ok=True)
     print(f"Imported Rocky {rocky_version} as '{args.distro_name}' (WSL 2).")
     print(f"Removed cached image: {image_path}")
-    print(f"Next step: python src/wsl/rockylinux-init.py -d {args.distro_name}")
+    print(f"Next step: python src/wsl/rockylinux_init.py -d {args.distro_name}")
     subprocess.run(["wsl", "--list", "--verbose"], check=False)
     print("BOOTSTRAP_STATUS=configured")
     return 0

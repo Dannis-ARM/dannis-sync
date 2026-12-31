@@ -18,7 +18,7 @@ single install command, use `Task(command=[...])` instead of a script file.
 Example:
 ```
 src/tools/my-new-tool/
-└── install-my-new-tool.py
+└── install_my_new_tool.py
 ```
 
 ### Step 2: Register the Software
@@ -32,7 +32,7 @@ my_new_tool = Software(
     description="What it does",
 ).add_task(Task(
     name="Install My New Tool",
-    script_path=src_dir / "tools" / "my-new-tool" / "install-my-new-tool.py",
+    script_path=src_dir / "tools" / "my-new-tool" / "install_my_new_tool.py",
 ))
 
 # 2. Add it to the INSTALL_ORDER list at the end
@@ -46,7 +46,7 @@ INSTALL_ORDER = [
 
 Run the bootstrap:
 ```powershell
-python src/bootstrap.py
+python src/run_bootstrap.py
 ```
 
 ## Dependency Management

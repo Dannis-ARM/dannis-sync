@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Configure a Startup-folder batch that boots WSL for opencode-serve.
 
-The batch runs wsl-opencode-boot.py under pythonw.exe at Windows logon.
+The batch runs wsl_opencode_boot.py under pythonw.exe at Windows logon.
 Booting WSL starts systemd, which starts the enabled opencode-serve unit
 installed by install-opencode.sh. WSL stays running because
-configure-wslconfig.py sets ``[general] instanceIdleTimeout=-1`` in .wslconfig.
+configure_wslconfig.py sets ``[general] instanceIdleTimeout=-1`` in .wslconfig.
 """
 
 import argparse
@@ -17,7 +17,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SERVER_URL = "http://127.0.0.1:4096"
 NOTIFY_SCRIPT = REPO_ROOT / "src" / "agents" / "opencode" / "show-opencode-server-info.ps1"
-BOOT_SCRIPT = REPO_ROOT / "src" / "agents" / "opencode" / "wsl-opencode-boot.py"
+BOOT_SCRIPT = REPO_ROOT / "src" / "agents" / "opencode" / "wsl_opencode_boot.py"
 STARTUP_BATCH_NAME = "WSL OpenCode.bat"
 LEGACY_TASK_NAME = "WSL-OpenCode-Serve"
 

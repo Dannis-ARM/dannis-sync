@@ -53,7 +53,7 @@ OpenCode setup also installs all Matt Pocock skills globally using the pinned Sk
 skills add mattpocock/skills -a opencode -g -y
 ```
 
-Bootstrap runs [OpenCode Skills setup](src/agents/opencode/setup-opencode-skills.py) after both OpenCode CLI and Skills CLI are available. Reruns check the local global skill inventory and skip installation when all tracked Matt Pocock skills have OpenCode links and their `SKILL.md` files. Missing skills or links trigger installation; inventory and installation failures fail this setup step. To explicitly update the source, run `python src/agents/opencode/setup-opencode-skills.py --force`. The flags select OpenCode, user-wide installation and non-interactive confirmation, as documented in the [official Skills CLI reference](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-add). See also [Matt Pocock's installation instructions](https://github.com/mattpocock/skills#installation-30-second-setup).
+Bootstrap runs [OpenCode Skills setup](src/agents/opencode/setup_opencode_skills.py) after both OpenCode CLI and Skills CLI are available. Reruns check the local global skill inventory and skip installation when all tracked Matt Pocock skills have OpenCode links and their `SKILL.md` files. Missing skills or links trigger installation; inventory and installation failures fail this setup step. To explicitly update the source, run `python src/agents/opencode/setup_opencode_skills.py --force`. The flags select OpenCode, user-wide installation and non-interactive confirmation, as documented in the [official Skills CLI reference](https://github.com/vercel-labs/skills/blob/main/docs/commands.md#skills-add). See also [Matt Pocock's installation instructions](https://github.com/mattpocock/skills#installation-30-second-setup).
 
 ### 🛠️ Utilities
 - **Proxy Toggle** - Clash proxy switch scripts ([src/utils/setproxy/](src/utils/setproxy/))
@@ -116,7 +116,7 @@ uv run vsc-sync --src /path/to/source --symlink /path/to/destination
 #### Full Environment Bootstrap
 ```powershell
 # Run the Windows bootstrap script (may require Admin privileges)
-python src/bootstrap.py
+python src/run_bootstrap.py
 ```
 
 #### Codex Setup and Desktop Proxy
@@ -164,9 +164,11 @@ dannis-sync/
 │   ├── sdk/             # SDK installation scripts
 │   ├── sync/            # Synchronization utilities
 │   │   └── vsc/         # VSCode config sync & settings
-│   ├── tools/           # Development tools
-│   ├── utils/           # Helper utilities
+│   ├── tools/           # Development tools (pwsh, git, scoop, clash-verge, sqlite, dev-mode)
+│   ├── utils/           # Helper utilities installed to ~/.bin
 │   └── wsl/             # Rocky Linux 9 WSL provisioning (see docs/wsl-setup.md)
+│       └── ios-setup/   # xtool Containerfile/launcher and optional USB device helpers
+├── tests/               # Mirrors src/: agents/, bootstrap/, tools/, wsl/
 ├── pyproject.toml       # Project configuration
 └── README.md           # This file
 ```

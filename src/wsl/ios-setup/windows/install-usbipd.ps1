@@ -37,4 +37,4 @@ if ($existing) {
 & usbipd --version
 Write-Host ''
 Write-Host 'Done. Next: connect the iPad, tap "Trust This Computer", then run:'
-Write-Host '  .\ios-setup\windows\attach-ipad.ps1'
+Write-Host '  .\src\wsl\ios-setup\windows\attach-ipad.ps1'

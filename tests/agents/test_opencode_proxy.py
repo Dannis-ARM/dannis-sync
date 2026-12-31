@@ -4,10 +4,10 @@ import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "setup_opencode_proxy",
-    ROOT / "src" / "agents" / "opencode" / "setup-opencode-proxy.py",
+    ROOT / "src" / "agents" / "opencode" / "setup_opencode_proxy.py",
 )
 opencode_proxy = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(opencode_proxy)

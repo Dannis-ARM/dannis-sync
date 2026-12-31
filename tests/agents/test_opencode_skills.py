@@ -5,10 +5,10 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "setup_opencode_skills",
-    ROOT / "src" / "agents" / "opencode" / "setup-opencode-skills.py",
+    ROOT / "src" / "agents" / "opencode" / "setup_opencode_skills.py",
 )
 opencode_skills = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(opencode_skills)

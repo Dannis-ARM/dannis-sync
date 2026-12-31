@@ -4,7 +4,7 @@ import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load(name, relative):
@@ -15,8 +15,8 @@ def _load(name, relative):
     return module
 
 
-setup = _load("setup_wsl_opencode_autostart", "src/wsl/setup-wsl-opencode-autostart.py")
-boot = _load("wsl_opencode_boot", "src/agents/opencode/wsl-opencode-boot.py")
+setup = _load("setup_wsl_opencode_autostart", "src/wsl/setup_wsl_opencode_autostart.py")
+boot = _load("wsl_opencode_boot", "src/agents/opencode/wsl_opencode_boot.py")
 
 
 def test_startup_batch_is_written_once_and_notifies_once(tmp_path, monkeypatch, capsys):
@@ -33,7 +33,7 @@ def test_startup_batch_is_written_once_and_notifies_once(tmp_path, monkeypatch, 
         / "WSL OpenCode.bat"
     )
     content = batch.read_text(encoding="utf-8")
-    assert "wsl-opencode-boot.py" in content
+    assert "wsl_opencode_boot.py" in content
     assert "--distro-name \"Rocky-9\"" in content
     assert "OpenCode (WSL) server: http://127.0.0.1:4096" in capsys.readouterr().out
     assert notifications == [1]

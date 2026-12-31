@@ -33,32 +33,32 @@ Rocky 9 自带 glibc 2.34，原生直接运行会报：
 |---|---|
 | `Containerfile` | 构建 `localhost/xtool:<version>`：`ubuntu:22.04` + `ca-certificates` |
 | `xtool` | 启动脚本（安装到 `~/.local/bin/xtool`），用 Podman 运行 AppImage |
-| `wsl/install-usbmuxd.sh` | 可选：在 WSL 安装 `usbmuxd` + `libimobiledevice-utils`（仅真机直连需要） |
+| `usb/install-usbmuxd.sh` | 可选：在 WSL 安装 `usbmuxd` + `libimobiledevice-utils`（仅真机直连需要） |
 | `windows/install-usbipd.ps1` | 可选：Windows 安装 `usbipd-win`（仅真机直连需要，管理员） |
 | `windows/attach-ipad.ps1` | 可选：把 USB 连接的 iPad 绑定并挂载进 WSL（仅真机直连需要，管理员） |
 
-`Containerfile` 和 `xtool` 是源文件，由 WSL provisioning（`src/wsl/init-scripts/install-xtool.py`）
+`Containerfile` 和 `xtool` 是源文件，由 WSL provisioning（`src/wsl/init-scripts/install_xtool.py`）
 在初始化 Rocky 9 时通过 tar over stdin 送入 WSL 安装，不需要手动复制。
 
 ## 安装（推荐）
 
 xtool 的基础安装已并入 WSL provisioning：运行 bootstrap 的 `WSL Rocky 9` 组件
-（或手动 `src/wsl/setup-wsl.py`）即可，版本由 `src/versions.json` 的 `xtool` 固定。
+（或手动 `src/wsl/setup_wsl.py`）即可，版本由 `src/versions.json` 的 `xtool` 固定。
 所有下载（GitHub release AppImage、`docker.io/library/ubuntu:22.04`）和镜像构建都通过
 `clashon`（`127.0.0.1:7890`）走代理，**不使用国内镜像源**。
 
 需要真机直连（`xtool devices` / `xtool install` / `xtool dev run`）时再执行：
 
 ```bash
-bash "/mnt/e/Projects/Sync/ios-setup/wsl/install-usbmuxd.sh"
+bash src/wsl/ios-setup/usb/install-usbmuxd.sh
 ```
 
 Windows 侧（管理员 PowerShell）：
 
 ```powershell
-.\ios-setup\windows\install-usbipd.ps1
+.\src\wsl\ios-setup\windows\install-usbipd.ps1
 # 连接 iPad、解锁并点“信任此电脑”后：
-.\ios-setup\windows\attach-ipad.ps1 -WslDistro Rocky-9
+.\src\wsl\ios-setup\windows\attach-ipad.ps1 -WslDistro Rocky-9
 ```
 
 > **只构建 IPA 不需要 USB/usbmuxd/usbipd**：`xtool dev build --ipa`（默认不签名）生成的 IPA
@@ -158,7 +158,7 @@ podman run --rm -i --userns=keep-id \
 1. `xtool setup`：选择 Apple 登录方式（API Key / Apple ID 密码）并配置 SDK（需要 `Xcode.xip`，当前文档要求 Xcode 27.1）。
    - `Xcode.xip` 必须放在容器可见的路径（`$HOME` 或当前目录下）。
    - 仅生成未签名 IPA（交给 iLoader 签名安装）时不需要 Apple 登录/USB；`xtool dev build --ipa` 即可。
-2. 真机连接（可选）：运行 `wsl/install-usbmuxd.sh` 和 Windows 侧 `install-usbipd.ps1` / `attach-ipad.ps1`。
+2. 真机连接（可选）：运行 `usb/install-usbmuxd.sh` 和 Windows 侧 `install-usbipd.ps1` / `attach-ipad.ps1`。
 3. 升级 xtool：改 `src/versions.json` 的 `xtool` 版本号后重新运行 WSL provisioning，
    会自动下载新 AppImage 并重建镜像；旧 `localhost/xtool:<旧版本>` 镜像可按需
    `podman rmi` 清理。

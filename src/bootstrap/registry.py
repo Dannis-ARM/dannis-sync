@@ -67,7 +67,7 @@ def register_software() -> list[Software]:
         description="Persist detected proxy into scoop config",
     ).depends_on(scoop).add_task(Task(
         name="Configure Scoop proxy",
-        script_path=src_dir / "tools" / "scoop" / "configure-scoop-proxy.py",
+        script_path=src_dir / "tools" / "scoop" / "configure_scoop_proxy.py",
     ))
 
     git_config = Software(
@@ -76,7 +76,7 @@ def register_software() -> list[Software]:
         description="Deploy shared .gitconfig and include it via include.path",
     ).add_task(Task(
         name="Deploy Git config",
-        script_path=src_dir / "tools" / "git" / "setup-git-config.py",
+        script_path=src_dir / "tools" / "git" / "setup_git_config.py",
     ))
 
     # ------------------------------
@@ -89,7 +89,7 @@ def register_software() -> list[Software]:
         pre_check=check_command("java"),
     ).add_task(Task(
         name="Install Java",
-        script_path=src_dir / "sdk" / "java" / "install-java.py",
+        script_path=src_dir / "sdk" / "java" / "install_java.py",
     ))
 
     python_uv = Software(
@@ -138,7 +138,7 @@ def register_software() -> list[Software]:
         pre_check=check_scoop("pwsh"),
     ).add_task(Task(
         name="Install PowerShell",
-        script_path=src_dir / "tools" / "pwsh" / "install-pwsh.py",
+        script_path=src_dir / "tools" / "pwsh" / "install_pwsh.py",
     ))
 
     github_cli = Software(
@@ -209,7 +209,7 @@ def register_software() -> list[Software]:
         description="Set Clash Verge mixed port to 7890 and enable auto-launch",
     ).depends_on(clash_verge).add_task(Task(
         name="Configure Clash Verge port",
-        script_path=src_dir / "tools" / "clash-verge" / "configure-clash-verge.py",
+        script_path=src_dir / "tools" / "clash-verge" / "configure_clash_verge.py",
     ))
 
     # ------------------------------
@@ -233,7 +233,7 @@ def register_software() -> list[Software]:
         description="Claude Code provider switcher",
     ).add_task(Task(
         name="Install CC Switch",
-        script_path=src_dir / "agents" / "claude" / "install-cc-switch.py",
+        script_path=src_dir / "agents" / "claude" / "install_cc_switch.py",
     ))
 
     # Claude Code skills themselves (tdd, handoff, etc.) are project-scoped
@@ -259,7 +259,7 @@ def register_software() -> list[Software]:
         description="Claude Code configs (statusline, notification hooks)",
     ).depends_on(claude_cli, jq).add_task(Task(
         name="Install Claude configs",
-        script_path=src_dir / "agents" / "claude" / "install-cc-cfgs.py",
+        script_path=src_dir / "agents" / "claude" / "install_cc_cfgs.py",
     ))
 
     opencode_desktop = Software(
@@ -268,7 +268,7 @@ def register_software() -> list[Software]:
         pre_check=check_file(r"%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-desktop.exe"),
     ).add_task(Task(
         name="Install OpenCode Desktop",
-        script_path=src_dir / "agents" / "opencode" / "install-opencode-desktop.py",
+        script_path=src_dir / "agents" / "opencode" / "install_opencode_desktop.py",
     ))
 
     opencode_cli_version = _load_pinned_version(src_dir, "opencode-cli")
@@ -282,7 +282,7 @@ def register_software() -> list[Software]:
         ),
     ).depends_on(node_bun).add_task(Task(
         name="Install OpenCode CLI",
-        script_path=src_dir / "agents" / "opencode" / "install-opencode-cli.py",
+        script_path=src_dir / "agents" / "opencode" / "install_opencode_cli.py",
     ))
 
     opencode_config = Software(
@@ -291,7 +291,7 @@ def register_software() -> list[Software]:
         description="Symlink global OpenCode config to repository",
     ).depends_on(opencode_cli).add_task(Task(
         name="Link OpenCode config",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-config.py",
+        script_path=src_dir / "agents" / "opencode" / "setup_opencode_config.py",
     ))
 
     opencode_proxy = Software(
@@ -300,7 +300,7 @@ def register_software() -> list[Software]:
         description="Proxy environment for the OpenCode background service",
     ).depends_on(opencode_cli).add_task(Task(
         name="Configure OpenCode proxy",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-proxy.py",
+        script_path=src_dir / "agents" / "opencode" / "setup_opencode_proxy.py",
     ))
 
     opencode_autostart = Software(
@@ -318,7 +318,7 @@ def register_software() -> list[Software]:
         description="Global Matt Pocock skills for OpenCode",
     ).depends_on(opencode_cli, skills_cli).add_task(Task(
         name="Configure OpenCode skills",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-skills.py",
+        script_path=src_dir / "agents" / "opencode" / "setup_opencode_skills.py",
     ))
 
     user_defined_skills = Software(
@@ -327,7 +327,7 @@ def register_software() -> list[Software]:
         description="Install user-authored skills for Codex, Claude Code and OpenCode",
     ).add_task(Task(
         name="Configure user-defined skills",
-        script_path=src_dir / "agents" / "skills" / "setup-user-defined-skills.py",
+        script_path=src_dir / "agents" / "skills" / "setup_user_defined_skills.py",
     ))
 
     codex_setup = Software(
@@ -346,22 +346,22 @@ def register_software() -> list[Software]:
         description="Provision Rocky Linux 9 WSL distro (idempotent, mirrored networking)",
     ).depends_on(clash_verge).add_task(Task(
         name="Check WSL prerequisites",
-        script_path=wsl_dir / "check-wsl-prereqs.py",
+        script_path=wsl_dir / "check_wsl_prereqs.py",
     )).add_task(Task(
         name="Configure .wslconfig",
-        script_path=wsl_dir / "configure-wslconfig.py",
+        script_path=wsl_dir / "configure_wslconfig.py",
     )).add_task(Task(
         name="Install Rocky 9 WSL image",
-        script_path=wsl_dir / "install-rocklinux.py",
+        script_path=wsl_dir / "install_rockylinux.py",
     )).add_task(Task(
         name="Set default WSL distro",
-        script_path=wsl_dir / "set-wsl-default.py",
+        script_path=wsl_dir / "set_wsl_default.py",
     )).add_task(Task(
         name="Initialize Rocky 9 WSL",
-        script_path=wsl_dir / "rockylinux-init.py",
+        script_path=wsl_dir / "rockylinux_init.py",
     )).add_task(Task(
         name="Configure WSL OpenCode autostart",
-        script_path=wsl_dir / "setup-wsl-opencode-autostart.py",
+        script_path=wsl_dir / "setup_wsl_opencode_autostart.py",
     ))
 
     # ------------------------------

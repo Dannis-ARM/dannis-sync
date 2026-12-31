@@ -3,10 +3,10 @@
 import importlib.util
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "setup_user_defined_skills",
-    ROOT / "src" / "agents" / "skills" / "setup-user-defined-skills.py",
+    ROOT / "src" / "agents" / "skills" / "setup_user_defined_skills.py",
 )
 user_skills = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(user_skills)

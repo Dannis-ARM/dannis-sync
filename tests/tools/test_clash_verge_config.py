@@ -3,10 +3,10 @@
 import importlib.util
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "configure_clash_verge",
-    ROOT / "src" / "tools" / "clash-verge" / "configure-clash-verge.py",
+    ROOT / "src" / "tools" / "clash-verge" / "configure_clash_verge.py",
 )
 clash_config = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(clash_config)

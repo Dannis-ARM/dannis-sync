@@ -3,10 +3,10 @@
 import importlib.util
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location(
     "setup_opencode_config",
-    ROOT / "src" / "agents" / "opencode" / "setup-opencode-config.py",
+    ROOT / "src" / "agents" / "opencode" / "setup_opencode_config.py",
 )
 opencode_config = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(opencode_config)

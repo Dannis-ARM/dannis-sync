@@ -10,7 +10,7 @@ from rich.console import Console
 from bootstrap import proxy as proxy_mod
 from bootstrap.proxy import ProxyNotFoundError, detect_proxy, inject_proxy_env
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 PROXY_ENV_KEYS = (
     "HTTP_PROXY",
     "HTTPS_PROXY",
@@ -23,7 +23,7 @@ PROXY_ENV_KEYS = (
 
 
 def _load_bootstrap_main():
-    spec = importlib.util.spec_from_file_location("bootstrap_main", ROOT / "src" / "bootstrap.py")
+    spec = importlib.util.spec_from_file_location("bootstrap_main", ROOT / "src" / "run_bootstrap.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

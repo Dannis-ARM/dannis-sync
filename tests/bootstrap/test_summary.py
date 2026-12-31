@@ -10,7 +10,7 @@ from bootstrap.orchestrator import BootstrapOrchestrator
 
 
 def load_main():
-    spec = importlib.util.spec_from_file_location("bootstrap_main", Path(__file__).parents[1] / "src/bootstrap.py")
+    spec = importlib.util.spec_from_file_location("bootstrap_main", Path(__file__).parents[2] / "src/run_bootstrap.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
