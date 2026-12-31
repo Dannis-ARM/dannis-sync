@@ -44,6 +44,7 @@
 # --- Diff Settings ---
 [diff]
     algorithm = histogram
+    colorMoved = zebra
     tool = vscode
 
 [color "diff"]

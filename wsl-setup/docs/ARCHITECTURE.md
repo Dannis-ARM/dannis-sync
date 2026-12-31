@@ -8,7 +8,7 @@ wsl-setup/
     ├── setup-wsl.ps1            # Manual entrypoint composing the phases below
     ├── check-wsl-prereqs.ps1    # Windows build / WSL / Clash 7890 checks
     ├── setup-wslconfig.ps1      # Applies .wslconfig with -Shutdown
-    ├── configure-wslconfig.ps1  # Idempotent merge of %USERPROFILE%\.wslconfig (instanceIdleTimeout/memory/swap/mirrored/sparseVhd)
+    ├── configure-wslconfig.ps1  # Idempotent merge of %USERPROFILE%\.wslconfig (instanceIdleTimeout, memory/swap from RAM, mirrored, sparseVhd)
     ├── install-rocklinux.ps1    # Import Rocky 9 WSL 2 image (checksum, os-release check, cleanup)
     ├── set-wsl-default.ps1      # Set default WSL distro
     ├── init-wsl.ps1             # Run rockylinux-init.py with Python resolved from PATH
@@ -29,8 +29,11 @@ wsl-setup/
 
 1. Prerequisites: `check-wsl-prereqs.ps1` checks Windows 11 22H2+ (build >= 22621),
    WSL availability and Clash listening on port 7890
-2. `setup-wslconfig.ps1` -> `configure-wslconfig.ps1 -Shutdown`: merges `.wslconfig`,
-   runs `wsl --shutdown` only when changed
+2. `setup-wslconfig.ps1` -> `configure-wslconfig.ps1 -Shutdown`: merges `.wslconfig`
+   (`instanceIdleTimeout=-1`, `memory` = RAM x 50% rounded up to whole GB, `swap` = memory x 25%
+   rounded up to whole GB with 1GB minimum, `networkingMode=mirrored`, `autoProxy=true`,
+   `autoMemoryReclaim=gradual`, `sparseVhd=true`); backs up the old file and runs `wsl --shutdown`
+   only when the content changed
 3. `install-rocklinux.ps1`
    - Checks whether the distro already exists before downloading
    - Downloads to `.part` with `curl --fail`, verifies `CHECKSUM`, imports with `--version 2`
@@ -64,6 +67,14 @@ duration. Inside `rockylinux-init.py`, phases emit `BOOTSTRAP_STEP_*` markers (w
 `BOOTSTRAP_STREAM=1`) that the bootstrap UI renders as timed sub-steps. `setup-wsl.ps1` composes
 the same scripts for manual invocation.
 
+## Constraints
+
+- Rocky Linux 9 only: `/etc/os-release` (`ID=rocky`, `VERSION_ID=9*`) and WSL version 2 are verified before init
+- WSL 2 only (`wsl --import --version 2`); default user `admin_dannis` with `wheel` and NOPASSWD sudo
+- Mirrored networking only (Windows 11 22H2+, build >= 22621); no NAT fallback, proxy fixed at `127.0.0.1:7890`
+- `/etc/wsl.conf` is fully owned by the repo (`systemd=true`, `interop enabled=true appendWindowsPath=false`, `default=<user>`)
+- `crond` must be both enabled and active; systemd readiness accepts `running` or `degraded` (failed units are listed)
+
 ## Design Principles
 
 - **Python**: orchestration only (distro checks, tar staging, invoking scripts)
@@ -71,3 +82,4 @@ the same scripts for manual invocation.
 - **Shared**: `common.sh` is sourced by the other scripts
 - **No `/mnt`**: assets travel over stdin; WSL downloads bun/OpenCode/skills itself through the mirrored proxy
 - **Idempotent**: unchanged files are not rewritten and the distro is not restarted unnecessarily
+- **Repo as source of truth**: dotfiles and `opencode.jsonc` are overwritten without backups; `.wslconfig` is merged and backed up on change

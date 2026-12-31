@@ -1,5 +1,5 @@
 [project]
-name = "vsc-sync"  # 或者 vsc-refresh
+name = "vsc-sync"
 version = "0.1.0"
 description = "Automated VSCode configuration management and rebuild tool"
 readme = "README.md"
