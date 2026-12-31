@@ -4,7 +4,7 @@
 The batch runs wsl-opencode-boot.py under pythonw.exe at Windows logon.
 Booting WSL starts systemd, which starts the enabled opencode-serve unit
 installed by install-opencode.sh. WSL stays running because
-configure-wslconfig.ps1 sets ``[general] instanceIdleTimeout=-1`` in .wslconfig.
+configure-wslconfig.py sets ``[general] instanceIdleTimeout=-1`` in .wslconfig.
 """
 
 import argparse

@@ -19,6 +19,11 @@
 - Avoid overengineering, unnecessary dependencies, and unrelated changes.
 - Use English for comments and logs; implement proper logging and explicit error handling.
 - Consider security, performance, and edge cases.
+- Prefer Python scripts over Bash or PowerShell unless shell-native state or platform-only APIs require them.
+- Defensive programming:
+  - Validate external input (HTTP requests, files, user input, third-party APIs, message queues) — untrusted data entering the system.
+  - Validate public APIs / library interfaces — callers rely on documented failure modes.
+  - Skip defensive checks in private/internal functions — the caller guarantees preconditions.
 - Automation scripts must be idempotent and safe to retry.
 - Keep README and relevant docs synchronized.
 - Run relevant tests and verify before completion; report verification results and remaining limitations.

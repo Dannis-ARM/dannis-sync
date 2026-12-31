@@ -1,0 +1,291 @@
+"""Initialize a Rocky Linux 9 WSL distro idempotently (no /mnt usage)."""
+
+import argparse
+import io
+import os
+import shlex
+import subprocess
+import sys
+import tarfile
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+from wsl_common import (
+    DEFAULT_DISTRO,
+    DEFAULT_USER,
+    distro_exists,
+    load_versions,
+    read_repo_file,
+    verify_rocky9,
+    verify_wsl2,
+)
+
+STAGE_PREFIX = "/tmp/wsl-setup-stage"
+WAIT_SYSTEMD_TIMEOUT = 60
+BOOTSTRAP_STREAM = os.environ.get("BOOTSTRAP_STREAM") == "1"
+
+
+def _emit_step(kind: str, label: str) -> None:
+    """Emit a bootstrap sub-step marker; ignored unless run by the bootstrap UI."""
+    if BOOTSTRAP_STREAM:
+        print(f"BOOTSTRAP_STEP_{kind} {label}", flush=True)
+
+
+@contextmanager
+def step(label: str):
+    """Report a sub-step start/completion (or failure) to the bootstrap UI."""
+    _emit_step("START", label)
+    try:
+        yield
+    except BaseException:
+        _emit_step("FAILED", label)
+        raise
+    else:
+        _emit_step("DONE", label)
+
+
+def run(cmd: list[str], *, input_bytes: bytes | None = None, capture: bool = False,
+        check: bool = True, env: dict | None = None) -> subprocess.CompletedProcess:
+    """Run a Windows-side command, optionally piping stdin bytes to WSL."""
+    result = subprocess.run(
+        cmd,
+        input=input_bytes,
+        capture_output=capture,
+        env=env,
+        check=False,
+    )
+    if check and result.returncode != 0:
+        if capture:
+            sys.stderr.write((result.stdout or b"").decode("utf-8", "replace"))
+            sys.stderr.write((result.stderr or b"").decode("utf-8", "replace"))
+        sys.exit(result.returncode)
+    return result
+
+
+def wsl_bash(distro: str, user: str, script: str, *, input_bytes: bytes | None = None,
+             capture: bool = False, env_vars: dict[str, str] | None = None,
+             check: bool = True) -> subprocess.CompletedProcess:
+    """Run a bash snippet inside WSL. Env vars are passed inline (no WSLENV)."""
+    assignments = ""
+    if env_vars:
+        assignments = " ".join(f"{k}={shlex.quote(v)}" for k, v in env_vars.items()) + " "
+    cmd = ["wsl", "-d", distro, "-u", user, "--", "bash", "-c", f"{assignments}{script}"]
+    return run(cmd, input_bytes=input_bytes, capture=capture, check=check)
+
+
+def build_asset_tar() -> bytes:
+    """Build a tar stream of all files that must enter WSL (no /mnt)."""
+    script_dir = Path(__file__).resolve().parent
+    init_dir = script_dir / "init-scripts"
+    assets: dict[str, tuple[Path | None, bytes | None]] = {}
+
+    for script in sorted(init_dir.glob("*.py")):
+        assets[f"init-scripts/{script.name}"] = (script, None)
+
+    dotfiles = {
+        "dotfiles/.bashrc-init.sh": "configs/unix-configs/.bashrc-init.sh",
+        "dotfiles/.vimrc-init.sh": "configs/unix-configs/.vimrc-init.sh",
+        "dotfiles/.tmux-init.sh": "configs/unix-configs/.tmux-init.sh",
+        "dotfiles/.gitconfig": "configs/git-configs/.gitconfig",
+    }
+    for arcname, relative in dotfiles.items():
+        assets[arcname] = (None, read_repo_file(relative))
+
+    assets["opencode/opencode.jsonc"] = (
+        None, read_repo_file("src/agents/opencode/configs/opencode.jsonc")
+    )
+
+    assets["xtool/Containerfile"] = (None, read_repo_file("ios-setup/Containerfile"))
+    assets["xtool/xtool"] = (None, read_repo_file("ios-setup/xtool"))
+    assets["bwsw/bwsw.py"] = (None, read_repo_file("src/utils/bwsw/bwsw.py"))
+
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        for arcname, (path, data) in assets.items():
+            if data is None:
+                assert path is not None
+                payload = path.read_bytes()
+            else:
+                payload = data
+            payload = payload.replace(b"\r\n", b"\n")
+            info = tarfile.TarInfo(name=arcname)
+            info.size = len(payload)
+            info.mode = 0o644
+            tar.addfile(info, io.BytesIO(payload))
+    return buffer.getvalue()
+
+
+def stage_assets(distro: str) -> str:
+    """Create a per-run root-owned staging dir and unpack assets into it."""
+    tar_bytes = build_asset_tar()
+    stage_dir = f"{STAGE_PREFIX}-{uuid.uuid4().hex[:12]}"
+    wsl_bash(
+        distro,
+        "root",
+        f"mkdir -p {stage_dir} && chmod 755 {stage_dir} "
+        f"&& tar -xf - -C {stage_dir} && chmod 755 {stage_dir}/init-scripts/*.py",
+        input_bytes=tar_bytes,
+    )
+    print(f"event=assets_staged dir={stage_dir} files_bytes={len(tar_bytes)}")
+    return stage_dir
+
+
+def wait_for_systemd(distro: str) -> None:
+    deadline = time.time() + WAIT_SYSTEMD_TIMEOUT
+    state = None
+    while time.time() < deadline:
+        running = wsl_bash(
+            distro, "root", "systemctl is-system-running --quiet", check=False
+        )
+        if running.returncode == 0:
+            state = "running"
+            break
+        booted = wsl_bash(
+            distro, "root", "systemctl is-active --quiet multi-user.target", check=False
+        )
+        if booted.returncode == 0:
+            state = "degraded"
+            break
+        time.sleep(2)
+    if state is None:
+        sys.exit("Error: systemd did not become ready before timeout")
+    if state == "degraded":
+        failed = wsl_bash(distro, "root", "systemctl --failed --no-legend", capture=True)
+        print("event=systemd_degraded failed_units:")
+        print((failed.stdout or b"").decode("utf-8", "replace").strip())
+    print(f"event=systemd_state state={state}")
+
+
+def verify_all(distro: str, user: str, stage_dir: str, opencode_version: str,
+               skills_version: str, xtool_version: str) -> None:
+    default_user = run(
+        ["wsl", "-d", distro, "--", "bash", "-c",
+         f'test "$(whoami)" = {shlex.quote(user)}'],
+        check=False,
+    )
+    if default_user.returncode != 0:
+        sys.exit(f"Error: default user verification failed (expected {user!r})")
+    print(f"event=verified check=default_user value={user}")
+
+    wsl_bash(
+        distro, user, f"python3 {shlex.quote(stage_dir)}/init-scripts/verify.py",
+        env_vars={
+            "TARGET_USER": user,
+            "OPENCODE_CLI_VERSION": opencode_version.lstrip("v"),
+            "SKILLS_VERSION": skills_version.lstrip("v"),
+            "XTOOL_VERSION": xtool_version.lstrip("v"),
+        },
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Initialize WSL Rocky Linux 9 distro.")
+    parser.add_argument("-d", "--distro", default=DEFAULT_DISTRO,
+                        help=f"Distro name (default: {DEFAULT_DISTRO})")
+    parser.add_argument("-u", "--user", default=DEFAULT_USER,
+                        help=f"Default user (default: {DEFAULT_USER})")
+    args = parser.parse_args()
+
+    try:
+        if not distro_exists(args.distro):
+            sys.exit(f"Error: distro '{args.distro}' not found.")
+        verify_wsl2(args.distro)
+        rocky_version = verify_rocky9(args.distro)
+    except RuntimeError as exc:
+        sys.exit(f"Error: {exc}")
+    print(f"event=init_start distro={args.distro} rocky={rocky_version} user={args.user}")
+
+    versions = load_versions()
+    opencode_version = versions.get("opencode-cli")
+    skills_version = versions.get("skills")
+    xtool_version = versions.get("xtool")
+    bws_version = versions.get("bws")
+    if not opencode_version or not skills_version or not xtool_version or not bws_version:
+        sys.exit("Error: 'opencode-cli', 'skills', 'xtool' or 'bws' missing in src/versions.json")
+
+    stage_dir = None
+    try:
+        with step("Stage WSL assets"):
+            stage_dir = stage_assets(args.distro)
+        stage_env = {"STAGE_DIR": stage_dir}
+
+        # 1. Default user (wheel + sudoers)
+        with step("Create default user"):
+            wsl_bash(args.distro, "root",
+                     f"python3 {stage_dir}/init-scripts/create-user.py {shlex.quote(args.user)}")
+
+        # 2. /etc/wsl.conf (systemd, interop, default user) + podman shared mount unit
+        with step("Configure wsl.conf"):
+            result = wsl_bash(
+                args.distro, "root", f"python3 {stage_dir}/init-scripts/configure-wslconf.py",
+                capture=True, env_vars={"TARGET_USER": args.user},
+            )
+            output = (result.stdout or b"").decode("utf-8", "replace")
+            print(output, end="")
+            changed = "WSL_CONF_CHANGED=true" in output.splitlines()
+            if changed:
+                print("event=wsl_terminate reason=wsl_conf_changed")
+                run(["wsl", "-t", args.distro])
+            wait_for_systemd(args.distro)
+
+        # 3. clashon/clashoff (mirrored only)
+        with step("Configure clash proxy"):
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/setup-clash.py",
+                     env_vars={"TARGET_USER": args.user})
+
+        # 4. Packages + system services (crond, podman shared mount, user linger)
+        with step("Install packages"):
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install-with-proxy.py",
+                     env_vars={"TARGET_USER": args.user})
+
+        # 5. Dotfiles (repo is source of truth)
+        with step("Deploy dotfiles"):
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/setup-dotfiles.py",
+                     env_vars={"TARGET_USER": args.user, **stage_env})
+
+        # 6. OpenCode (CLI, bws/bwsw, password, systemd service)
+        with step("Install OpenCode"):
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install-opencode.py",
+                     env_vars={
+                         "TARGET_USER": args.user,
+                         **stage_env,
+                         "OPENCODE_CLI_VERSION": opencode_version,
+                         "BWS_VERSION": bws_version,
+                         "BWS_ACCESS_TOKEN": os.environ.get("BWS_ACCESS_TOKEN", ""),
+                     })
+
+        # 6b. OpenCode config + skills CLI
+        with step("Configure OpenCode and skills"):
+            wsl_bash(
+                args.distro, "root",
+                f"python3 {stage_dir}/init-scripts/setup-opencode-config.py",
+                env_vars={
+                         "TARGET_USER": args.user,
+                         **stage_env,
+                         "SKILLS_VERSION": skills_version,
+                     })
+
+        # 7. xtool (AppImage + Podman image + launcher, all via clashon)
+        with step("Install xtool"):
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install-xtool.py",
+                     env_vars={
+                         "TARGET_USER": args.user,
+                         **stage_env,
+                         "XTOOL_VERSION": xtool_version,
+                     })
+
+        # 8. Verify
+        with step("Verify WSL setup"):
+            verify_all(args.distro, args.user, stage_dir, opencode_version,
+                       skills_version, xtool_version)
+    finally:
+        if stage_dir:
+            wsl_bash(args.distro, "root", f"rm -rf {shlex.quote(stage_dir)}", check=False)
+
+    print(f"event=init_complete distro={args.distro} user={args.user}")
+
+
+if __name__ == "__main__":
+    main()

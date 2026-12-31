@@ -165,7 +165,8 @@ dannis-sync/
 │   ├── sync/            # Synchronization utilities
 │   │   └── vsc/         # VSCode config sync & settings
 │   ├── tools/           # Development tools
-│   └── utils/           # Helper utilities
+│   ├── utils/           # Helper utilities
+│   └── wsl/             # Rocky Linux 9 WSL provisioning (see docs/wsl-setup.md)
 ├── pyproject.toml       # Project configuration
 └── README.md           # This file
 ```

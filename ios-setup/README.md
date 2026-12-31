@@ -37,13 +37,13 @@ Rocky 9 自带 glibc 2.34，原生直接运行会报：
 | `windows/install-usbipd.ps1` | 可选：Windows 安装 `usbipd-win`（仅真机直连需要，管理员） |
 | `windows/attach-ipad.ps1` | 可选：把 USB 连接的 iPad 绑定并挂载进 WSL（仅真机直连需要，管理员） |
 
-`Containerfile` 和 `xtool` 是源文件，由 WSL provisioning（`wsl-setup/rhel/init-scripts/install-xtool.sh`）
+`Containerfile` 和 `xtool` 是源文件，由 WSL provisioning（`src/wsl/init-scripts/install-xtool.py`）
 在初始化 Rocky 9 时通过 tar over stdin 送入 WSL 安装，不需要手动复制。
 
 ## 安装（推荐）
 
 xtool 的基础安装已并入 WSL provisioning：运行 bootstrap 的 `WSL Rocky 9` 组件
-（或手动 `wsl-setup/rhel/setup-wsl.ps1`）即可，版本由 `src/versions.json` 的 `xtool` 固定。
+（或手动 `src/wsl/setup-wsl.py`）即可，版本由 `src/versions.json` 的 `xtool` 固定。
 所有下载（GitHub release AppImage、`docker.io/library/ubuntu:22.04`）和镜像构建都通过
 `clashon`（`127.0.0.1:7890`）走代理，**不使用国内镜像源**。
 

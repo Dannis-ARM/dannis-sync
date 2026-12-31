@@ -339,26 +339,26 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "codex" / "setup-codex.ps1",
     ))
 
-    wsl_dir = project_root / "wsl-setup" / "rhel"
+    wsl_dir = src_dir / "wsl"
     wsl_rocky9 = Software(
         name="WSL Rocky 9",
         configuration=True,
         description="Provision Rocky Linux 9 WSL distro (idempotent, mirrored networking)",
     ).depends_on(clash_verge).add_task(Task(
         name="Check WSL prerequisites",
-        script_path=wsl_dir / "check-wsl-prereqs.ps1",
+        script_path=wsl_dir / "check-wsl-prereqs.py",
     )).add_task(Task(
         name="Configure .wslconfig",
-        script_path=wsl_dir / "setup-wslconfig.ps1",
+        script_path=wsl_dir / "configure-wslconfig.py",
     )).add_task(Task(
         name="Install Rocky 9 WSL image",
-        script_path=wsl_dir / "install-rocklinux.ps1",
+        script_path=wsl_dir / "install-rocklinux.py",
     )).add_task(Task(
         name="Set default WSL distro",
-        script_path=wsl_dir / "set-wsl-default.ps1",
+        script_path=wsl_dir / "set-wsl-default.py",
     )).add_task(Task(
         name="Initialize Rocky 9 WSL",
-        script_path=wsl_dir / "init-wsl.ps1",
+        script_path=wsl_dir / "rockylinux-init.py",
     )).add_task(Task(
         name="Configure WSL OpenCode autostart",
         script_path=wsl_dir / "setup-wsl-opencode-autostart.py",

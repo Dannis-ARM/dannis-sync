@@ -10,7 +10,7 @@ in `~/.gitconfig`.
 
 - Windows: the `Git Config` bootstrap component runs
   `src/tools/git/setup-git-config.py`.
-- WSL: `wsl-setup/rhel/init-scripts/setup-dotfiles.sh` stages the same file and
+- WSL: `src/wsl/init-scripts/setup-dotfiles.py` stages the same file and
   sets the include on the target user.
 
 Both are idempotent and use `git config --global --replace-all include.path`,

@@ -1,0 +1,97 @@
+#!/usr/bin/env python3
+"""Verify the provisioned WSL environment using command exit codes."""
+
+import os
+import shutil
+import sys
+from pathlib import Path
+
+from common import die, ensure_proxy, run, version_matches
+
+TARGET_USER = os.environ["TARGET_USER"]
+OPENCODE_VERSION = os.environ["OPENCODE_CLI_VERSION"]
+SKILLS_VERSION = os.environ["SKILLS_VERSION"]
+XTOOL_VERSION = os.environ["XTOOL_VERSION"]
+
+
+def systemd_check(unit: str, command: str) -> bool:
+    return run(["systemctl", command, "--quiet", unit], check=False).returncode == 0
+
+
+def check_shared_mount() -> bool:
+    result = run(
+        ["findmnt", "--noheadings", "--output", "PROPAGATION", "--target", "/"],
+        capture=True, check=False,
+    )
+    return result.returncode == 0 and "shared" in (result.stdout or "").split()
+
+
+def check_user_linger() -> bool:
+    result = run(
+        ["loginctl", "show-user", TARGET_USER, "-p", "Linger", "--value"],
+        capture=True, check=False,
+    )
+    return (result.stdout or "").strip() == "yes"
+
+
+def check_opencode_version() -> bool:
+    binary = Path.home() / ".opencode" / "bin" / "opencode"
+    if not binary.is_file():
+        return False
+    result = run([str(binary), "--version"], capture=True, check=False)
+    return result.returncode == 0 and version_matches(result.stdout or "", OPENCODE_VERSION)
+
+
+def check_skills_version() -> bool:
+    if not shutil.which("skills"):
+        return False
+    result = run(["skills", "--version"], capture=True, check=False)
+    return result.returncode == 0 and version_matches(result.stdout or "", SKILLS_VERSION)
+
+
+def check_xtool_version() -> bool:
+    binary = Path.home() / ".local" / "bin" / "xtool"
+    if not binary.is_file():
+        return False
+    result = run([str(binary), "--version"], capture=True, check=False, cwd=Path.home())
+    return result.returncode == 0 and version_matches(result.stdout or "", XTOOL_VERSION)
+
+
+def check_podman_rootless_bind() -> bool:
+    ensure_proxy()
+    result = run(
+        ["podman", "run", "--rm", "-v", "/etc/hostname:/data/hostname:ro",
+         "alpine", "cat", "/data/hostname"],
+        capture=True, check=False,
+    )
+    if result.returncode != 0:
+        return False
+    mounted = (result.stdout or "").strip().splitlines()
+    host = Path("/etc/hostname").read_text(encoding="utf-8").strip()
+    return bool(mounted) and mounted[-1] == host
+
+
+CHECKS = [
+    ("crond_enabled", lambda: systemd_check("crond", "is-enabled")),
+    ("crond_active", lambda: systemd_check("crond", "is-active")),
+    ("opencode_serve_enabled", lambda: systemd_check("opencode-serve", "is-enabled")),
+    ("opencode_serve_active", lambda: systemd_check("opencode-serve", "is-active")),
+    ("shared_mount", check_shared_mount),
+    ("user_linger", check_user_linger),
+    ("opencode_version", check_opencode_version),
+    ("skills_cli_version", check_skills_version),
+    ("xtool_version", check_xtool_version),
+    ("podman_rootless_bind", check_podman_rootless_bind),
+]
+
+
+def main() -> int:
+    for name, check in CHECKS:
+        if not check():
+            die(f"verification '{name}' failed")
+        print(f"event=verified check={name}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
