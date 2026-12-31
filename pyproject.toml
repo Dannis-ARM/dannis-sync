@@ -24,7 +24,7 @@ dev = [
 pythonpath = ["."]
 
 [tool.pyright]
-extraPaths = ["src/wsl", "src/wsl/init-scripts"]
+extraPaths = ["src/wsl", "src/wsl/init-scripts", "src/wsl/ios-setup"]
 
 [tool.ruff]
 line-length = 100

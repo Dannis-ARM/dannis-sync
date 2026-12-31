@@ -8,6 +8,7 @@
 - WSL 发行版：**Rocky Linux 9.8**（x86_64，glibc 2.34），用户 `admin_dannis`
 - 容器引擎：**Podman 5.8.2（rootless）**；不使用 Docker，不使用 Docker Compose
 - 文件位置：全部放在 WSL 原生文件系统 `~` 下（不使用 `/mnt/*` 挂载盘）
+- Swift：`6.4.4`（swiftly，UBI9 构建，装在 `~/.local/share/swiftly`；版本固定在 `src/versions.json`）
 - xtool：官方 release `1.27.0` 的 `xtool-x86_64.AppImage`（55 MB）
 
 ## 为什么需要 Podman 包一层
@@ -31,13 +32,16 @@ Rocky 9 自带 glibc 2.34，原生直接运行会报：
 
 | 文件 | 作用 |
 |---|---|
-| `Containerfile` | 构建 `localhost/xtool:<version>`：`ubuntu:22.04` + `ca-certificates` |
+| `install_swift.py` | 安装 Swift 6.4（swiftly，UBI9 构建）及系统依赖 |
+| `install_xtool.py` | 下载 xtool AppImage、构建 Podman 镜像、安装启动脚本 |
+| `verify.py` | 校验 Swift 与 xtool 版本 |
+| `Containerfile` | 构建 `localhost/xtool:<version>`：`ubuntu:22.04` + Swift 运行所需库 |
 | `xtool` | 启动脚本（安装到 `~/.local/bin/xtool`），用 Podman 运行 AppImage |
 | `usb/install-usbmuxd.sh` | 可选：在 WSL 安装 `usbmuxd` + `libimobiledevice-utils`（仅真机直连需要） |
 | `windows/install-usbipd.ps1` | 可选：Windows 安装 `usbipd-win`（仅真机直连需要，管理员） |
 | `windows/attach-ipad.ps1` | 可选：把 USB 连接的 iPad 绑定并挂载进 WSL（仅真机直连需要，管理员） |
 
-`Containerfile` 和 `xtool` 是源文件，由 WSL provisioning（`src/wsl/init-scripts/install_xtool.py`）
+`src/wsl/ios-setup/` 下的脚本和 `Containerfile`、`xtool` 是源文件，由 WSL provisioning
 在初始化 Rocky 9 时通过 tar over stdin 送入 WSL 安装，不需要手动复制。
 
 ## 安装（推荐）
@@ -121,6 +125,7 @@ podman run --rm -i --userns=keep-id \
 - 如果当前目录不在 `$HOME` 下，会额外挂载 `$PWD`（例如 `~/projects` 下的项目正常；放在 `/mnt/e` 等 Windows 盘性能会很差，不建议）。
 - 若宿主机存在 `/var/run/usbmuxd` 套接字，会自动挂载进容器供真机通信使用。
 - 配置/登录态保存在宿主 `$HOME`（xtool 的配置目录），容器删除后仍保留。
+- Swift 由 `install_swift.py` 通过 swiftly 装在宿主 `~/.local/share/swiftly`；xtool 在容器内调用 Swift 时需要把该目录加入 `PATH`。
 
 ## 体积与性能（实测）
 

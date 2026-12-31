@@ -175,7 +175,7 @@ dannis-sync/
 │   ├── tools/            # PowerShell, Git, Scoop, Clash Verge, SQLite, dev mode
 │   ├── utils/            # CLI utilities installed to ~/.bin
 │   ├── wsl/              # Rocky Linux 9 WSL provisioning
-│   │   └── ios-setup/    # xtool Containerfile/launcher and USB helpers
+│   │   └── ios-setup/    # Swift/xtool setup scripts, Containerfile/launcher, verify and USB helpers
 │   ├── run_bootstrap.py  # Windows bootstrap entry point
 │   └── versions.json     # Pinned versions and proxy settings
 ├── tests/                # Mirrors src/: agents/, bootstrap/, tools/, wsl/

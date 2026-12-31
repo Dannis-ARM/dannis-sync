@@ -12,7 +12,7 @@ src/wsl/
 ├── set_wsl_default.py            # Set default WSL distro
 ├── rockylinux_init.py            # Idempotent in-distro orchestration; stages assets via tar over stdin (no /mnt)
 ├── setup_wsl_opencode_autostart.py # Startup-folder batch booting WSL for opencode-serve
-├── ios-setup/                    # xtool Containerfile/launcher and optional USB device helpers
+├── ios-setup/                    # iOS toolchain setup: Swift/xtool scripts, Containerfile/launcher, verify.py, USB helpers
 └── init-scripts/
     ├── common.py                 # Shared helpers (logging, run/run_user, proxy check, write_if_changed, version matching)
     ├── configure_wslconf.py      # Overwrite /etc/wsl.conf + podman shared mount systemd unit
@@ -22,7 +22,6 @@ src/wsl/
     ├── setup_dotfiles.py         # Apply repo dotfiles and deploy shared .gitconfig via include.path
     ├── install_opencode.py       # OpenCode CLI via official installer, bws + bwsw, opencode-serve unit + password fetched via bwsw
     ├── setup_opencode_config.py  # Deploy opencode.jsonc and install pinned skills CLI via npm
-    ├── install_xtool.py          # xtool AppImage, minimal Podman image (ubuntu:22.04), ~/.local/bin/xtool launcher; all via clashon
     └── verify.py                 # Exit-code based verification (systemd units, mount propagation, linger, versions, rootless podman bind mount)
 ```
 
@@ -46,14 +45,16 @@ src/wsl/
    - `create_user.py` creates or updates the default user before configuring WSL
    - `configure_wslconf.py` (`[boot] systemd=true`, `[interop] appendWindowsPath=false`,
      `[user] default=<user>`, podman shared mount unit); terminates the distro only when `wsl.conf` changed
-   - `setup_clash.py` -> `install_with_proxy.py` (packages + Node.js 22 via dnf module) -> `setup_dotfiles.py` -> `install_opencode.py` -> `setup_opencode_config.py` -> `install_xtool.py`
-   - `install_xtool.py` downloads the pinned xtool AppImage, builds `localhost/xtool:<version>`
+   - `setup_clash.py` -> `install_with_proxy.py` (packages + Node.js 22 via dnf module) -> `setup_dotfiles.py` -> `install_opencode.py` -> `setup_opencode_config.py` -> `ios-setup/install_swift.py` -> `ios-setup/install_xtool.py`
+   - `ios-setup/install_swift.py` installs the pinned Swift version from `src/versions.json` via `swiftly` into `~/.local/share/swiftly` (Rocky 9 uses the UBI9 toolchain), after installing the required `dnf` build dependencies
+   - `ios-setup/install_xtool.py` downloads the pinned xtool AppImage, builds `localhost/xtool:<version>`
      from `src/wsl/ios-setup/Containerfile` and installs `src/wsl/ios-setup/xtool` as `~/.local/bin/xtool`; all
      network access goes through the mirrored proxy check in `common.py`
    - `install_opencode.py` installs OpenCode CLI with the official installer pinned to `src/versions.json` (`--version`, `--no-modify-path`), installs pinned `bws` (checksum-verified) and `bwsw` in WSL, and seeds `/etc/opencode/server.env` (`OPENCODE_PASSWORD`) via `bwsw get WSL_OPENCODE_SECRET` using `BWS_ACCESS_TOKEN` from the Windows environment; if unavailable, generates a random password and warns where to read it
    - `setup_opencode_config.py` deploys `opencode.jsonc` and installs the pinned skills CLI globally via npm; Matt Pocock skills are not installed
    - Configures `XDG_RUNTIME_DIR` in `~/.bashrc` and enables systemd linger for the default user
    - Verifies the default user launches as expected and runs `verify.py` as the target user, which checks `crond` / `opencode-serve` via `systemctl is-enabled --quiet` / `is-active --quiet`, mount propagation, linger, tool versions, and a rootless podman bind mount — all by exit code
+   - Runs `ios-setup/verify.py` as the target user to check the Swift and xtool versions
    - Removes the staging directory
 6. `setup_wsl_opencode_autostart.py`: writes the `WSL OpenCode.bat` Startup-folder batch that
    launches `src/agents/opencode/wsl_opencode_boot.py` under `pythonw.exe` at logon to boot
@@ -71,6 +72,7 @@ the same scripts for manual invocation.
 - Rocky Linux 9 only: `/etc/os-release` (`ID=rocky`, `VERSION_ID=9*`) and WSL version 2 are verified before init
 - WSL 2 only (`wsl --import --version 2`); default user `admin_dannis` with `wheel` and NOPASSWD sudo
 - Mirrored networking only (Windows 11 22H2+, build >= 22621); no NAT fallback, proxy fixed at `127.0.0.1:7890`
+- Swift is installed natively via swiftly (UBI9 build, works with Rocky 9 glibc 2.34); xtool still runs the AppImage in the Ubuntu 22.04 Podman container
 - `/etc/wsl.conf` is fully owned by the repo (`systemd=true`, `interop enabled=true appendWindowsPath=false`, `default=<user>`)
 - `crond` must be both enabled and active; systemd readiness accepts `running` or `degraded` (failed units are listed)
 

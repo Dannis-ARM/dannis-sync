@@ -11,7 +11,6 @@ from common import die, ensure_proxy, run, version_matches
 TARGET_USER = os.environ["TARGET_USER"]
 OPENCODE_VERSION = os.environ["OPENCODE_CLI_VERSION"]
 SKILLS_VERSION = os.environ["SKILLS_VERSION"]
-XTOOL_VERSION = os.environ["XTOOL_VERSION"]
 
 
 def systemd_check(unit: str, command: str) -> bool:
@@ -49,14 +48,6 @@ def check_skills_version() -> bool:
     return result.returncode == 0 and version_matches(result.stdout or "", SKILLS_VERSION)
 
 
-def check_xtool_version() -> bool:
-    binary = Path.home() / ".local" / "bin" / "xtool"
-    if not binary.is_file():
-        return False
-    result = run([str(binary), "--version"], capture=True, check=False, cwd=Path.home())
-    return result.returncode == 0 and version_matches(result.stdout or "", XTOOL_VERSION)
-
-
 def check_podman_rootless_bind() -> bool:
     ensure_proxy()
     result = run(
@@ -80,7 +71,6 @@ CHECKS = [
     ("user_linger", check_user_linger),
     ("opencode_version", check_opencode_version),
     ("skills_cli_version", check_skills_version),
-    ("xtool_version", check_xtool_version),
     ("podman_rootless_bind", check_podman_rootless_bind),
 ]
 

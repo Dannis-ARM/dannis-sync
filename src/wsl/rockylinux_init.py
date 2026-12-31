@@ -97,8 +97,11 @@ def build_asset_tar() -> bytes:
         None, read_repo_file("src/agents/opencode/configs/opencode.jsonc")
     )
 
-    assets["xtool/Containerfile"] = (None, read_repo_file("src/wsl/ios-setup/Containerfile"))
-    assets["xtool/xtool"] = (None, read_repo_file("src/wsl/ios-setup/xtool"))
+    ios_dir = script_dir / "ios-setup"
+    for script in sorted(ios_dir.glob("*.py")):
+        assets[f"ios-setup/{script.name}"] = (script, None)
+    assets["ios-setup/Containerfile"] = (None, read_repo_file("src/wsl/ios-setup/Containerfile"))
+    assets["ios-setup/xtool"] = (None, read_repo_file("src/wsl/ios-setup/xtool"))
     assets["bwsw/bwsw.py"] = (None, read_repo_file("src/utils/bwsw/bwsw.py"))
 
     buffer = io.BytesIO()
@@ -125,7 +128,8 @@ def stage_assets(distro: str) -> str:
         distro,
         "root",
         f"mkdir -p {stage_dir} && chmod 755 {stage_dir} "
-        f"&& tar -xf - -C {stage_dir} && chmod 755 {stage_dir}/init-scripts/*.py",
+        f"&& tar -xf - -C {stage_dir} "
+        f"&& chmod 755 {stage_dir}/init-scripts/*.py {stage_dir}/ios-setup/*.py",
         input_bytes=tar_bytes,
     )
     print(f"event=assets_staged dir={stage_dir} files_bytes={len(tar_bytes)}")
@@ -159,7 +163,7 @@ def wait_for_systemd(distro: str) -> None:
 
 
 def verify_all(distro: str, user: str, stage_dir: str, opencode_version: str,
-               skills_version: str, xtool_version: str) -> None:
+               skills_version: str, swift_version: str, xtool_version: str) -> None:
     default_user = run(
         ["wsl", "-d", distro, "--", "bash", "-c",
          f'test "$(whoami)" = {shlex.quote(user)}'],
@@ -175,6 +179,14 @@ def verify_all(distro: str, user: str, stage_dir: str, opencode_version: str,
             "TARGET_USER": user,
             "OPENCODE_CLI_VERSION": opencode_version.lstrip("v"),
             "SKILLS_VERSION": skills_version.lstrip("v"),
+        },
+    )
+    wsl_bash(
+        distro, user, f"python3 {shlex.quote(stage_dir)}/ios-setup/verify.py",
+        env_vars={
+            "TARGET_USER": user,
+            "PYTHONPATH": f"{stage_dir}/init-scripts",
+            "SWIFT_VERSION": swift_version.lstrip("v"),
             "XTOOL_VERSION": xtool_version.lstrip("v"),
         },
     )
@@ -200,10 +212,12 @@ def main() -> None:
     versions = load_versions()
     opencode_version = versions.get("opencode-cli")
     skills_version = versions.get("skills")
+    swift_version = versions.get("swift")
     xtool_version = versions.get("xtool")
     bws_version = versions.get("bws")
-    if not opencode_version or not skills_version or not xtool_version or not bws_version:
-        sys.exit("Error: 'opencode-cli', 'skills', 'xtool' or 'bws' missing in src/versions.json")
+    if (not opencode_version or not skills_version or not swift_version
+            or not xtool_version or not bws_version):
+        sys.exit("Error: 'opencode-cli', 'skills', 'swift', 'xtool' or 'bws' missing in src/versions.json")
 
     stage_dir = None
     try:
@@ -267,19 +281,29 @@ def main() -> None:
                          "SKILLS_VERSION": skills_version,
                      })
 
-        # 7. xtool (AppImage + Podman image + launcher, all via clashon)
+        # 7. Swift 6.4 toolchain (swiftly + UBI9 build, all via clashon)
+        with step("Install Swift"):
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/ios-setup/install_swift.py",
+                     env_vars={
+                         "TARGET_USER": args.user,
+                         "PYTHONPATH": f"{stage_dir}/init-scripts",
+                         "SWIFT_VERSION": swift_version,
+                     })
+
+        # 8. xtool (AppImage + Podman image + launcher, all via clashon)
         with step("Install xtool"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install_xtool.py",
+            wsl_bash(args.distro, "root", f"python3 {stage_dir}/ios-setup/install_xtool.py",
                      env_vars={
                          "TARGET_USER": args.user,
                          **stage_env,
+                         "PYTHONPATH": f"{stage_dir}/init-scripts",
                          "XTOOL_VERSION": xtool_version,
                      })
 
-        # 8. Verify
+        # 9. Verify
         with step("Verify WSL setup"):
             verify_all(args.distro, args.user, stage_dir, opencode_version,
-                       skills_version, xtool_version)
+                       skills_version, swift_version, xtool_version)
     finally:
         if stage_dir:
             wsl_bash(args.distro, "root", f"rm -rf {shlex.quote(stage_dir)}", check=False)

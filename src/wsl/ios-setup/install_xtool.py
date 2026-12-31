@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install xtool for the target user: AppImage, Podman image and launcher."""
 
+import hashlib
 import os
 import re
 import sys
@@ -52,14 +53,20 @@ def install_appimage(user, version: str) -> None:
 
 
 def build_image(user, containerfile: Path, image: str) -> None:
-    exists = run_user(user, ["podman", "image", "inspect", image], check=False)
-    if exists.returncode == 0:
-        log(f"Container image {image} already exists")
+    label = "org.dannis.containerfile-sha"
+    digest = hashlib.sha256(containerfile.read_bytes()).hexdigest()
+    inspect = run_user(
+        user, ["podman", "image", "inspect", "--format",
+               '{{index .Config.Labels "%s"}}' % label, image],
+        capture=True, check=False,
+    )
+    if inspect.returncode == 0 and (inspect.stdout or "").strip() == digest:
+        log(f"Container image {image} already up to date")
         return
     ensure_proxy()
     log(f"Building container image {image}...")
-    run_user(user, ["podman", "build", "--network=host", "-t", image,
-                    "-f", str(containerfile), str(containerfile.parent)])
+    run_user(user, ["podman", "build", "--network=host", "--label", f"{label}={digest}",
+                    "-t", image, "-f", str(containerfile), str(containerfile.parent)])
 
 
 def install_launcher(user, launcher_src: Path, image: str) -> None:
@@ -86,8 +93,8 @@ def main() -> int:
     user = load_target_user()
     version = os.environ["XTOOL_VERSION"]
     image = f"localhost/xtool:{version}"
-    containerfile = stage_dir() / "xtool" / "Containerfile"
-    launcher_src = stage_dir() / "xtool" / "xtool"
+    containerfile = stage_dir() / "ios-setup" / "Containerfile"
+    launcher_src = stage_dir() / "ios-setup" / "xtool"
 
     install_appimage(user, version)
     build_image(user, containerfile, image)

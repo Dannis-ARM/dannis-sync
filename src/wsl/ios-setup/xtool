@@ -4,7 +4,7 @@ IMAGE=localhost/xtool:1.27.0
 APPIMAGE="$HOME/.local/share/xtool/xtool.AppImage"
 args=(run --rm -i)
 if [ -t 0 ] && [ -t 1 ]; then args+=(-t); fi
-args+=(--userns=keep-id -v "$HOME:$HOME" -w "$PWD" -e HOME="$HOME" --security-opt label=disable)
+args+=(--userns=keep-id -v "$HOME:$HOME" -w "$PWD" -e HOME="$HOME" -e PATH="$HOME/.local/share/swiftly/bin:$PATH" --security-opt label=disable)
 if [ "$PWD" != "$HOME" ] && [[ "$PWD" != "$HOME"/* ]]; then args+=(-v "$PWD:$PWD"); fi
 if [ -S /var/run/usbmuxd ]; then args+=(-v /var/run/usbmuxd:/var/run/usbmuxd); fi
 exec podman "${args[@]}" "$IMAGE" "$APPIMAGE" "$@"
