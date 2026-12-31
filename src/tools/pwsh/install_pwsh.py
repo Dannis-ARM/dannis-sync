@@ -6,10 +6,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-PROFILE_BLOCK = (
-    "\n# PSReadLine Optimization\n"
-    "Import-Module PSReadLine -ErrorAction SilentlyContinue\n"
-    "Set-PSReadLineOption -PredictionSource History\n"
+PROFILE_LINES = (
+    "# PSReadLine Optimization",
+    "Import-Module PSReadLine -ErrorAction SilentlyContinue",
+    "Set-PSReadLineOption -PredictionSource History",
+    "Set-PSReadLineOption -PredictionViewStyle ListView",
+    "Set-Alias cl clear",
 )
 
 
@@ -41,9 +43,17 @@ def main() -> int:
 
     profile = Path.home() / "Documents" / "PowerShell" / "Microsoft.PowerShell_profile.ps1"
     profile.parent.mkdir(parents=True, exist_ok=True)
-    if not profile.is_file() or "PredictionSource History" not in profile.read_text(encoding="utf-8"):
+    content = profile.read_text(encoding="utf-8") if profile.is_file() else ""
+    missing = [line for line in PROFILE_LINES if line not in content]
+    if missing:
         with open(profile, "a", encoding="utf-8", newline="") as f:
-            f.write(PROFILE_BLOCK)
+            if content and not content.endswith("\n"):
+                f.write("\n")
+            block = []
+            if "# PSReadLine Optimization" not in content:
+                block.append("# PSReadLine Optimization")
+            block.extend(line for line in missing if line != "# PSReadLine Optimization")
+            f.write("\n" + "\n".join(block) + "\n")
         print(f"Profile updated: {profile}")
     else:
         print("Profile already configured.")
