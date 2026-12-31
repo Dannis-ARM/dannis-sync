@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 SKILLS_SOURCE = "mattpocock/skills"
+TARGET_SKILLS = ("grilling", "to-tickets", "to-spec", "implement", "prototype")
 
 
 def _fail(message: str) -> int:
@@ -28,7 +29,12 @@ def _skill_inventory(skills: str) -> list[dict] | None:
     except json.JSONDecodeError:
         parsed = []
     items = parsed if isinstance(parsed, list) else [parsed] if isinstance(parsed, dict) else []
-    return [item for item in items if item.get("source") == SKILLS_SOURCE and item.get("path")]
+    return [
+        item for item in items
+        if item.get("source") == SKILLS_SOURCE
+        and item.get("name") in TARGET_SKILLS
+        and item.get("path")
+    ]
 
 
 def _installed(skills: str) -> bool | None:
@@ -36,7 +42,7 @@ def _installed(skills: str) -> bool | None:
     items = _skill_inventory(skills)
     if items is None:
         return None
-    if not items:
+    if {item.get("name") for item in items} != set(TARGET_SKILLS):
         return False
     return all(
         item.get("status") == "tracked"
@@ -66,7 +72,8 @@ def main(argv=None) -> int:
 
     print(f"event=opencode_skills_install source={SKILLS_SOURCE} agent=opencode scope=global")
     result = subprocess.run(
-        [skills, "add", SKILLS_SOURCE, "-a", "opencode", "-g", "-y"], check=False
+        [skills, "add", SKILLS_SOURCE, "--skill", *TARGET_SKILLS, "-a", "opencode", "-g", "-y"],
+        check=False,
     )
     if result.returncode != 0:
         return _fail(f"event=opencode_skills_failed exit_code={result.returncode}")

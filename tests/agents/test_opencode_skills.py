@@ -31,12 +31,12 @@ class FakeSkills:
                 stdout = "[]"
             else:
                 stdout = json.dumps([{
-                    "name": "tdd",
+                    "name": name,
                     "source": "mattpocock/skills",
                     "agents": ["OpenCode"],
                     "path": str(self.skill_dir),
                     "status": "tracked",
-                }])
+                } for name in opencode_skills.TARGET_SKILLS])
             return SimpleNamespace(returncode=0, stdout=stdout)
         return SimpleNamespace(returncode=self.exit_code, stdout="")
 
@@ -65,7 +65,8 @@ def test_force_installs_with_expected_arguments(tmp_path, monkeypatch, capsys):
     fake, _ = _setup(monkeypatch, tmp_path)
     assert opencode_skills.main(["--force"]) == 0
     assert [call[1:] for call in fake.calls] == [
-        ["add", "mattpocock/skills", "-a", "opencode", "-g", "-y"]
+        ["add", "mattpocock/skills", "--skill", *opencode_skills.TARGET_SKILLS,
+         "-a", "opencode", "-g", "-y"]
     ]
     assert "BOOTSTRAP_STATUS=configured" in capsys.readouterr().out
 

@@ -236,7 +236,7 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "claude" / "install_cc_switch.py",
     ))
 
-    # Claude Code skills themselves (tdd, handoff, etc.) are project-scoped
+    # Claude Code skills themselves are project-scoped
     # assets managed per-project via `skills-lock.json`, NOT installed by
     # bootstrap. Only the `skills` CLI itself is installed globally.
     skills_version = _load_pinned_version(src_dir, "skills")
