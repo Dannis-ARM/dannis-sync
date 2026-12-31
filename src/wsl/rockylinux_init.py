@@ -180,7 +180,8 @@ def wait_for_systemd(distro: str) -> None:
 
 
 def verify_all(distro: str, user: str, stage_dir: str, opencode_version: str,
-               skills_version: str, swift_version: str, xtool_version: str) -> None:
+               skills_version: str, uv_version: str, swift_version: str,
+               xtool_version: str) -> None:
     default_user = run(
         ["wsl", "-d", distro, "--", "bash", "-c",
          f'test "$(whoami)" = {shlex.quote(user)}'],
@@ -195,6 +196,7 @@ def verify_all(distro: str, user: str, stage_dir: str, opencode_version: str,
         env_vars={
             "OPENCODE_CLI_VERSION": opencode_version.lstrip("v"),
             "SKILLS_VERSION": skills_version.lstrip("v"),
+            "UV_VERSION": uv_version.lstrip("v"),
         },
     )
     run_wsl_script(
@@ -229,9 +231,10 @@ def main() -> None:
     swift_version = versions.get("swift")
     xtool_version = versions.get("xtool")
     bws_version = versions.get("bws")
+    uv_version = versions.get("uv")
     if (not opencode_version or not skills_version or not swift_version
-            or not xtool_version or not bws_version):
-        sys.exit("Error: 'opencode-cli', 'skills', 'swift', 'xtool' or 'bws' missing in src/versions.json")
+            or not xtool_version or not bws_version or not uv_version):
+        sys.exit("Error: 'opencode-cli', 'skills', 'swift', 'xtool', 'bws' or 'uv' missing in src/versions.json")
 
     stage_dir = None
     try:
@@ -266,6 +269,14 @@ def main() -> None:
         with step("Install packages"):
             run_wsl_script(args.distro, stage_dir, "init-scripts/install_with_proxy.py",
                            target_user=args.user)
+
+        # 4b. uv (pinned official installer, user-local)
+        with step("Install uv"):
+            run_wsl_script(
+                args.distro, stage_dir, "init-scripts/install_uv.py",
+                target_user=args.user,
+                env_vars={"UV_VERSION": uv_version},
+            )
 
         # 5. Dotfiles (repo is source of truth)
         with step("Deploy dotfiles"):
@@ -311,7 +322,7 @@ def main() -> None:
         # 9. Verify
         with step("Verify WSL setup"):
             verify_all(args.distro, args.user, stage_dir, opencode_version,
-                       skills_version, swift_version, xtool_version)
+                       skills_version, uv_version, swift_version, xtool_version)
     finally:
         if stage_dir:
             wsl_bash(args.distro, "root", f"rm -rf {shlex.quote(stage_dir)}", check=False)
