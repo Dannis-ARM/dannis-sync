@@ -59,15 +59,10 @@ def register_software() -> list[Software]:
             "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
             "irm get.scoop.sh -Proxy $env:HTTPS_PROXY | iex",
         ],
-    ))
-
-    scoop_proxy = Software(
-        name="Scoop Proxy",
-        configuration=True,
-        description="Persist detected proxy into scoop config",
-    ).depends_on(scoop).add_task(Task(
+    )).add_task(Task(
         name="Configure Scoop proxy",
         script_path=src_dir / "tools" / "scoop" / "configure_scoop_proxy.py",
+        always_run=True,
     ))
 
     git_config = Software(
@@ -201,15 +196,10 @@ def register_software() -> list[Software]:
     ).add_task(Task(
         name="Install Clash Verge",
         script_path=src_dir / "tools" / "clash-verge" / "install-clash-verge.ps1",
-    ))
-
-    clash_verge_config = Software(
-        name="Clash Verge Config",
-        configuration=True,
-        description="Set Clash Verge mixed port to 7890 and enable auto-launch",
-    ).depends_on(clash_verge).add_task(Task(
+    )).add_task(Task(
         name="Configure Clash Verge port",
         script_path=src_dir / "tools" / "clash-verge" / "configure_clash_verge.py",
+        always_run=True,
     ))
 
     # ------------------------------
@@ -220,12 +210,16 @@ def register_software() -> list[Software]:
         name="Claude CLI",
         description="Anthropic Claude Code CLI",
         pre_check=check_command("claude"),
-    ).add_task(Task(
+    ).depends_on(jq).add_task(Task(
         name="Install Claude CLI",
         command=[
             "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
             "irm -Proxy $env:HTTPS_PROXY https://claude.ai/install.ps1 | iex",
         ],
+    )).add_task(Task(
+        name="Install Claude configs",
+        script_path=src_dir / "agents" / "claude" / "install_cc_cfgs.py",
+        always_run=True,
     ))
 
     cc_switch = Software(
@@ -253,15 +247,6 @@ def register_software() -> list[Software]:
         command=["npm", "install", "-g", f"skills@{skills_version}" if skills_version else "skills"],
     ))
 
-    claude_cfgs = Software(
-        name="Claude Configs",
-        configuration=True,
-        description="Claude Code configs (statusline, notification hooks)",
-    ).depends_on(claude_cli, jq).add_task(Task(
-        name="Install Claude configs",
-        script_path=src_dir / "agents" / "claude" / "install_cc_cfgs.py",
-    ))
-
     opencode_desktop = Software(
         name="OpenCode Desktop",
         description="OpenCode desktop app",
@@ -280,45 +265,25 @@ def register_software() -> list[Software]:
             if opencode_cli_version
             else check_command("opencode")
         ),
-    ).depends_on(node_bun).add_task(Task(
+    ).depends_on(node_bun, skills_cli).add_task(Task(
         name="Install OpenCode CLI",
         script_path=src_dir / "agents" / "opencode" / "install_opencode_cli.py",
-    ))
-
-    opencode_config = Software(
-        name="OpenCode Config",
-        configuration=True,
-        description="Symlink global OpenCode config to repository",
-    ).depends_on(opencode_cli).add_task(Task(
+    )).add_task(Task(
         name="Link OpenCode config",
         script_path=src_dir / "agents" / "opencode" / "setup_opencode_config.py",
-    ))
-
-    opencode_proxy = Software(
-        name="OpenCode Proxy",
-        configuration=True,
-        description="Proxy environment for the OpenCode background service",
-    ).depends_on(opencode_cli).add_task(Task(
+        always_run=True,
+    )).add_task(Task(
         name="Configure OpenCode proxy",
         script_path=src_dir / "agents" / "opencode" / "setup_opencode_proxy.py",
-    ))
-
-    opencode_autostart = Software(
-        name="OpenCode Autostart",
-        configuration=True,
-        description="Start the OpenCode background service at Windows logon",
-    ).depends_on(opencode_cli).add_task(Task(
+        always_run=True,
+    )).add_task(Task(
         name="Configure OpenCode service autostart",
         script_path=src_dir / "agents" / "opencode" / "setup-opencode-autostart.ps1",
-    ))
-
-    opencode_skills = Software(
-        name="OpenCode Skills",
-        configuration=True,
-        description="Global Matt Pocock skills for OpenCode",
-    ).depends_on(opencode_cli, skills_cli).add_task(Task(
+        always_run=True,
+    )).add_task(Task(
         name="Configure OpenCode skills",
         script_path=src_dir / "agents" / "opencode" / "setup_opencode_skills.py",
+        always_run=True,
     ))
 
     user_defined_skills = Software(
@@ -337,6 +302,24 @@ def register_software() -> list[Software]:
     ).add_task(Task(
         name="Set up Codex CLI, proxy and plugins",
         script_path=src_dir / "agents" / "codex" / "setup-codex.ps1",
+    ))
+
+    agent_rules = Software(
+        name="Agent Rules",
+        configuration=True,
+        description="Sync global AGENTS.md to Claude Code, OpenCode and Codex",
+    ).add_task(Task(
+        name="Sync agent rules",
+        script_path=src_dir / "agents" / "copy_agents_to_rules.py",
+    ))
+
+    vscode_configs = Software(
+        name="VSCode Configs",
+        configuration=True,
+        description="Link VSCode settings and keybindings to this repository",
+    ).add_task(Task(
+        name="Link VSCode configs",
+        script_path=src_dir / "sync" / "vsc" / "vscode_config.py",
     ))
 
     wsl_dir = src_dir / "wsl"
@@ -371,7 +354,6 @@ def register_software() -> list[Software]:
 
     INSTALL_ORDER = [
         scoop,
-        scoop_proxy,
         git_config,
         # SDKs
         java,
@@ -385,20 +367,16 @@ def register_software() -> list[Software]:
         jq,
         bws,
         clash_verge,
-        clash_verge_config,
         # Agents
         claude_cli,
         cc_switch,
         skills_cli,
-        claude_cfgs,
         opencode_desktop,
         opencode_cli,
-        opencode_config,
-        opencode_proxy,
-        opencode_autostart,
-        opencode_skills,
         codex_setup,
         user_defined_skills,
+        agent_rules,
+        vscode_configs,
         wsl_rocky9,
     ]
 

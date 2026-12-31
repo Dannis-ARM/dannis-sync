@@ -5,6 +5,7 @@ Sync the global AGENTS.md to Claude Code, OpenCode and Codex.
 import logging
 import os
 import shutil
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -37,4 +38,4 @@ def agent_sync():
 
 
 if __name__ == "__main__":
-    agent_sync()
+    sys.exit(0 if agent_sync() else 1)

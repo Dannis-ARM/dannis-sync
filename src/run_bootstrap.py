@@ -144,7 +144,7 @@ def _render_summary(outcomes, total_elapsed: float) -> None:
     console.print(table)
 
 
-CLASH_VERGE_SOFTWARE = ("Clash Verge", "Clash Verge Config")
+CLASH_VERGE_SOFTWARE = ("Clash Verge",)
 
 
 def _clash_verge_exe() -> Path:
@@ -278,27 +278,6 @@ def main():
     utils_root = project_root / "src" / "utils"
     installer = PathInstaller(str(utils_root))
     installer.run()
-
-    # ------------------------------
-    # Step 3: Sync Agents
-    # ------------------------------
-    console.rule("Syncing agents")
-
-    import agents.copy_agents_to_rules as agent
-    agent.agent_sync()
-
-    # ------------------------------
-    # Step 4: Sync VSCode configs (symlinks)
-    # ------------------------------
-    console.rule("Syncing VSCode configs")
-
-    from sync.vsc import vscode_config
-
-    for src, dst in vscode_config.VSCODE_CONFIG_MAPPING:
-        try:
-            vscode_config.create_symlink(src, dst)
-        except Exception as e:
-            logger.warning("VSCode symlink failed for %s -> %s: %s", src, dst, e)
 
     # ------------------------------
     # Summary

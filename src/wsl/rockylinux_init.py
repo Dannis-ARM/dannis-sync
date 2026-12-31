@@ -75,6 +75,23 @@ def wsl_bash(distro: str, user: str, script: str, *, input_bytes: bytes | None =
     return run(cmd, input_bytes=input_bytes, capture=capture, check=check)
 
 
+def run_wsl_script(distro: str, stage_dir: str, script: str, *, target_user: str,
+                   run_as: str = "root", env_vars: dict[str, str] | None = None,
+                   capture: bool = False) -> subprocess.CompletedProcess:
+    """Run a staged in-distro Python script with shared env defaults."""
+    env = {
+        "TARGET_USER": target_user,
+        "PYTHONPATH": f"{stage_dir}/init-scripts",
+        "STAGE_DIR": stage_dir,
+    }
+    if env_vars:
+        env.update(env_vars)
+    return wsl_bash(
+        distro, run_as, f"python3 {shlex.quote(stage_dir)}/{script}",
+        env_vars=env, capture=capture,
+    )
+
+
 def build_asset_tar() -> bytes:
     """Build a tar stream of all files that must enter WSL (no /mnt)."""
     script_dir = Path(__file__).resolve().parent
@@ -173,19 +190,16 @@ def verify_all(distro: str, user: str, stage_dir: str, opencode_version: str,
         sys.exit(f"Error: default user verification failed (expected {user!r})")
     print(f"event=verified check=default_user value={user}")
 
-    wsl_bash(
-        distro, user, f"python3 {shlex.quote(stage_dir)}/init-scripts/verify.py",
+    run_wsl_script(
+        distro, stage_dir, "init-scripts/verify.py", target_user=user, run_as=user,
         env_vars={
-            "TARGET_USER": user,
             "OPENCODE_CLI_VERSION": opencode_version.lstrip("v"),
             "SKILLS_VERSION": skills_version.lstrip("v"),
         },
     )
-    wsl_bash(
-        distro, user, f"python3 {shlex.quote(stage_dir)}/ios-setup/verify.py",
+    run_wsl_script(
+        distro, stage_dir, "ios-setup/verify.py", target_user=user, run_as=user,
         env_vars={
-            "TARGET_USER": user,
-            "PYTHONPATH": f"{stage_dir}/init-scripts",
             "SWIFT_VERSION": swift_version.lstrip("v"),
             "XTOOL_VERSION": xtool_version.lstrip("v"),
         },
@@ -223,7 +237,6 @@ def main() -> None:
     try:
         with step("Stage WSL assets"):
             stage_dir = stage_assets(args.distro)
-        stage_env = {"STAGE_DIR": stage_dir}
 
         # 1. Default user (wheel + sudoers)
         with step("Create default user"):
@@ -232,9 +245,9 @@ def main() -> None:
 
         # 2. /etc/wsl.conf (systemd, interop, default user) + podman shared mount unit
         with step("Configure wsl.conf"):
-            result = wsl_bash(
-                args.distro, "root", f"python3 {stage_dir}/init-scripts/configure_wslconf.py",
-                capture=True, env_vars={"TARGET_USER": args.user},
+            result = run_wsl_script(
+                args.distro, stage_dir, "init-scripts/configure_wslconf.py",
+                target_user=args.user, capture=True,
             )
             output = (result.stdout or b"").decode("utf-8", "replace")
             print(output, end="")
@@ -246,59 +259,54 @@ def main() -> None:
 
         # 3. clashon/clashoff (mirrored only)
         with step("Configure clash proxy"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/setup_clash.py",
-                     env_vars={"TARGET_USER": args.user})
+            run_wsl_script(args.distro, stage_dir, "init-scripts/setup_clash.py",
+                           target_user=args.user)
 
         # 4. Packages + system services (crond, podman shared mount, user linger)
         with step("Install packages"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install_with_proxy.py",
-                     env_vars={"TARGET_USER": args.user})
+            run_wsl_script(args.distro, stage_dir, "init-scripts/install_with_proxy.py",
+                           target_user=args.user)
 
         # 5. Dotfiles (repo is source of truth)
         with step("Deploy dotfiles"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/setup_dotfiles.py",
-                     env_vars={"TARGET_USER": args.user, **stage_env})
+            run_wsl_script(args.distro, stage_dir, "init-scripts/setup_dotfiles.py",
+                           target_user=args.user)
 
         # 6. OpenCode (CLI, bws/bwsw, password, systemd service)
         with step("Install OpenCode"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/init-scripts/install_opencode.py",
-                     env_vars={
-                         "TARGET_USER": args.user,
-                         **stage_env,
-                         "OPENCODE_CLI_VERSION": opencode_version,
-                         "BWS_VERSION": bws_version,
-                         "BWS_ACCESS_TOKEN": os.environ.get("BWS_ACCESS_TOKEN", ""),
-                     })
+            run_wsl_script(
+                args.distro, stage_dir, "init-scripts/install_opencode.py",
+                target_user=args.user,
+                env_vars={
+                    "OPENCODE_CLI_VERSION": opencode_version,
+                    "BWS_VERSION": bws_version,
+                    "BWS_ACCESS_TOKEN": os.environ.get("BWS_ACCESS_TOKEN", ""),
+                },
+            )
 
         # 6b. OpenCode config + skills CLI
         with step("Configure OpenCode and skills"):
-            wsl_bash(
-                args.distro, "root",
-                f"python3 {stage_dir}/init-scripts/setup_opencode_config.py",
-                env_vars={
-                         "TARGET_USER": args.user,
-                         **stage_env,
-                         "SKILLS_VERSION": skills_version,
-                     })
+            run_wsl_script(
+                args.distro, stage_dir, "init-scripts/setup_opencode_config.py",
+                target_user=args.user,
+                env_vars={"SKILLS_VERSION": skills_version},
+            )
 
         # 7. Swift 6.4 toolchain (swiftly + UBI9 build, all via clashon)
         with step("Install Swift"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/ios-setup/install_swift.py",
-                     env_vars={
-                         "TARGET_USER": args.user,
-                         "PYTHONPATH": f"{stage_dir}/init-scripts",
-                         "SWIFT_VERSION": swift_version,
-                     })
+            run_wsl_script(
+                args.distro, stage_dir, "ios-setup/install_swift.py",
+                target_user=args.user,
+                env_vars={"SWIFT_VERSION": swift_version},
+            )
 
         # 8. xtool (AppImage + Podman image + launcher, all via clashon)
         with step("Install xtool"):
-            wsl_bash(args.distro, "root", f"python3 {stage_dir}/ios-setup/install_xtool.py",
-                     env_vars={
-                         "TARGET_USER": args.user,
-                         **stage_env,
-                         "PYTHONPATH": f"{stage_dir}/init-scripts",
-                         "XTOOL_VERSION": xtool_version,
-                     })
+            run_wsl_script(
+                args.distro, stage_dir, "ios-setup/install_xtool.py",
+                target_user=args.user,
+                env_vars={"XTOOL_VERSION": xtool_version},
+            )
 
         # 9. Verify
         with step("Verify WSL setup"):

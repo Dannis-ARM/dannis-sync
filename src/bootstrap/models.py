@@ -17,6 +17,7 @@ class Task:
     command: Optional[list[str]] = None
     action: Optional[Callable[[], Optional[str]]] = None
     description: str = ""
+    always_run: bool = False
 
     def __post_init__(self):
         if not self.description:

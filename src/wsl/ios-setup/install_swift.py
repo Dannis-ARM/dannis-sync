@@ -86,14 +86,6 @@ def main() -> int:
     install_prereqs()
     install_swiftly(user)
     install_toolchain(user, version)
-
-    swift = user.home / SWIFTLY_DIR / "bin" / "swift"
-    result = run_user(user, [str(swift), "--version"], capture=True, check=False,
-                      cwd=user.home)
-    actual = (result.stdout or "").strip()
-    if result.returncode != 0 or f"Swift version {version} " not in actual:
-        die(f"Swift version mismatch (expected {version}, got '{actual or 'none'}')")
-    log(f"Swift verified: {actual.splitlines()[0]}")
     return 0
 
 

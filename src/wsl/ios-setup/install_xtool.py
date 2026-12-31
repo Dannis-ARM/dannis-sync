@@ -11,14 +11,12 @@ from pathlib import Path
 from common import (
     check_root,
     chown_user,
-    die,
     ensure_proxy,
     load_target_user,
     log,
     run,
     run_user,
     stage_dir,
-    version_matches,
     write_text,
 )
 
@@ -99,14 +97,6 @@ def main() -> int:
     install_appimage(user, version)
     build_image(user, containerfile, image)
     install_launcher(user, launcher_src, image)
-
-    launcher = user.home / ".local" / "bin" / "xtool"
-    result = run_user(user, [str(launcher), "--version"], capture=True, check=False,
-                      cwd=user.home)
-    actual = (result.stdout or "").strip()
-    if result.returncode != 0 or not version_matches(actual, version):
-        die(f"xtool version mismatch (expected {version}, got '{actual or 'none'}')")
-    log(f"xtool verified: {actual}")
     return 0
 
 

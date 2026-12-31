@@ -90,7 +90,7 @@ def test_ensure_proxy_installs_clash_verge_then_waits_for_subscription(monkeypat
 
     output = buf.getvalue()
     assert proxy == "http://127.0.0.1:7890"
-    assert FakeOrchestrator.seen == [["Clash Verge", "Clash Verge Config"]]
+    assert FakeOrchestrator.seen == [["Clash Verge"]]
     assert started == [True]
     assert "UAC" in output and "subscription" in output
     assert proxy_mod.os.environ["HTTPS_PROXY"] == "http://127.0.0.1:7890"

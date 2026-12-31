@@ -75,6 +75,19 @@ def test_run_marks_already_installed_when_precheck_passes():
     assert [o.status for o in outcomes] == ["already-installed"]
 
 
+def test_precheck_still_runs_always_run_tasks():
+    calls = []
+    software = Software(name="Clash Verge", pre_check=lambda: True)
+    software.add_task(Task(name="install", action=lambda: calls.append("install")))
+    software.add_task(Task(name="configure", action=lambda: calls.append("configure"),
+                           always_run=True))
+
+    outcomes = BootstrapOrchestrator([software]).run()
+
+    assert calls == ["configure"]
+    assert [o.status for o in outcomes] == ["configured"]
+
+
 def test_run_marks_disabled():
     disabled = _software("Disabled")
     disabled.enabled = False

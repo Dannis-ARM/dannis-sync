@@ -98,7 +98,9 @@ class BootstrapOrchestrator:
             self._emit("software_disabled", name=software.name)
             return Outcome(software.name, "disabled")
 
-        if software.pre_check is not None and run_pre_check(software.pre_check):
+        pre_checked = software.pre_check is not None and run_pre_check(software.pre_check)
+        tasks = [task for task in software.tasks if not pre_checked or task.always_run]
+        if pre_checked and not tasks:
             elapsed = time.perf_counter() - start
             status = "already-configured" if software.configuration else "already-installed"
             self._emit("software_already_installed", name=software.name, elapsed=elapsed, status=status)
@@ -106,7 +108,10 @@ class BootstrapOrchestrator:
             return Outcome(software.name, status, elapsed)
 
         try:
-            statuses = [self._run_task(task, software.configuration) for task in software.tasks]
+            statuses = [
+                self._run_task(task, software.configuration or task.always_run)
+                for task in tasks
+            ]
         except Exception as e:
             elapsed = time.perf_counter() - start
             self._emit("software_failed", name=software.name, elapsed=elapsed, error=str(e))
@@ -114,9 +119,11 @@ class BootstrapOrchestrator:
 
         elapsed = time.perf_counter() - start
         self.installed.add(software.name)
-        status = "installed"
-        if software.configuration:
-            status = "already-configured" if statuses and all(s == "already-configured" for s in statuses) else "configured"
+        if pre_checked or software.configuration:
+            all_configured = statuses and all(s == "already-configured" for s in statuses)
+            status = "already-configured" if all_configured else "configured"
+        else:
+            status = "installed"
         return Outcome(software.name, status, elapsed)
 
     def run(self) -> List[Outcome]:
