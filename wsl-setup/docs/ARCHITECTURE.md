@@ -21,7 +21,8 @@ wsl-setup/
         ├── setup-clash.sh       # Mirrored-only clashon/clashoff (127.0.0.1:7890)
         ├── install-with-proxy.sh# Packages, crond, timezone, shared mount verification
         ├── setup-dotfiles.sh    # Apply repo dotfiles and deploy shared .gitconfig via include.path
-        └── install-opencode.sh  # bun, OpenCode CLI, config, skills CLI, Matt Pocock skills, opencode-serve unit + persistent password env
+        ├── install-opencode.sh  # bun, OpenCode CLI, config, skills CLI, Matt Pocock skills, opencode-serve unit + persistent password env
+        └── install-xtool.sh     # xtool AppImage, minimal Podman image (ubuntu:22.04), ~/.local/bin/xtool launcher; all via clashon
 ```
 
 ## Flow
@@ -41,7 +42,11 @@ wsl-setup/
    - `create-user.sh` creates or updates the default user before configuring WSL
    - `configure-wslconf.sh` (`[boot] systemd=true`, `[interop] appendWindowsPath=false`,
      `[user] default=<user>`, podman shared mount unit); terminates the distro only when `wsl.conf` changed
-   - `setup-clash.sh` -> `install-with-proxy.sh` -> `setup-dotfiles.sh` -> `install-opencode.sh`
+   - `setup-clash.sh` -> `install-with-proxy.sh` -> `setup-dotfiles.sh` -> `install-opencode.sh` -> `install-xtool.sh`
+   - `install-xtool.sh` downloads the pinned xtool AppImage, builds `localhost/xtool:<version>`
+     from `ios-setup/Containerfile` and installs `ios-setup/xtool` as `~/.local/bin/xtool`; all
+     network access goes through `clashon` (no registry mirrors), and a legacy mirror
+     `~/.config/containers/registries.conf` is removed if present
    - Skips Matt Pocock skills installation when all listed entries are tracked by OpenCode and have a local `SKILL.md`
    - Seeds `/etc/opencode/server.env` (`OPENCODE_PASSWORD`) from the Windows `bwsw get WSL_OPENCODE_SECRET` secret; if unavailable, generates a random password and warns where to read it
    - Configures `XDG_RUNTIME_DIR` in `~/.bashrc` and enables systemd linger for the default user

@@ -9,6 +9,11 @@ if ! command -v dnf >/dev/null 2>&1; then
   exit 1
 fi
 
+if [ -f /usr/local/bin/clash-proxy.sh ]; then
+  . /usr/local/bin/clash-proxy.sh
+  clashon || { echo "ERROR: clashon failed; fix Clash/network and re-run." >&2; exit 1; }
+fi
+
 if ! dnf repolist enabled 2>/dev/null | grep -q '^epel'; then
   echo "ERROR: EPEL repository is not enabled; usbmuxd/libimobiledevice-utils come from EPEL." >&2
   echo "       Enable it first (e.g. sudo dnf install -y epel-release)." >&2

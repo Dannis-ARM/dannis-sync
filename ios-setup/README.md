@@ -22,6 +22,7 @@ Rocky 9 自带 glibc 2.34，原生直接运行会报：
 
 因此使用 **Ubuntu 22.04 基础镜像**（glibc 2.35，和官方构建环境一致）通过 Podman 运行 AppImage。
 镜像里只额外安装了 `ca-certificates`，其余全部使用 AppImage 自带内容。
+基础镜像直接从 Docker Hub 拉取，走 `clashon` 代理（不配置国内 mirror）。
 
 > 注：xtool 官方 Dockerfile 的基础镜像是 `swift:6.4.2-jammy`（Ubuntu 22.04），不是这个运行时镜像；
 > 这里只是借用它的 glibc，不涉及编译源码。
@@ -30,34 +31,34 @@ Rocky 9 自带 glibc 2.34，原生直接运行会报：
 
 | 文件 | 作用 |
 |---|---|
-| `registries.conf` | Podman 用户级配置：短名解析 + Docker Hub 国内镜像源（直连 Docker Hub 超时） |
-| `Containerfile` | 构建 `localhost/xtool:1.27.0`：`ubuntu:22.04` + `ca-certificates` |
+| `Containerfile` | 构建 `localhost/xtool:<version>`：`ubuntu:22.04` + `ca-certificates` |
 | `xtool` | 启动脚本（安装到 `~/.local/bin/xtool`），用 Podman 运行 AppImage |
-| `wsl/install-xtool.sh` | 一键复现上面三项安装（幂等，可重复执行；`FORCE=1` 强制重下/重建） |
 | `wsl/install-usbmuxd.sh` | 可选：在 WSL 安装 `usbmuxd` + `libimobiledevice-utils`（仅真机直连需要） |
 | `windows/install-usbipd.ps1` | 可选：Windows 安装 `usbipd-win`（仅真机直连需要，管理员） |
 | `windows/attach-ipad.ps1` | 可选：把 USB 连接的 iPad 绑定并挂载进 WSL（仅真机直连需要，管理员） |
 
-## 安装脚本（推荐）
+`Containerfile` 和 `xtool` 是源文件，由 WSL provisioning（`wsl-setup/rhel/init-scripts/install-xtool.sh`）
+在初始化 Rocky 9 时通过 tar over stdin 送入 WSL 安装，不需要手动复制。
 
-在 WSL 内执行（仓库在 `/mnt/e` 也可以直接跑，脚本只把文件复制到 `$HOME`）：
+## 安装（推荐）
 
-```bash
-bash "/mnt/e/Projects/girl-life/iOS setup/wsl/install-xtool.sh"
-```
+xtool 的基础安装已并入 WSL provisioning：运行 bootstrap 的 `WSL Rocky 9` 组件
+（或手动 `wsl-setup/rhel/setup-wsl.ps1`）即可，版本由 `src/versions.json` 的 `xtool` 固定。
+所有下载（GitHub release AppImage、`docker.io/library/ubuntu:22.04`）和镜像构建都通过
+`clashon`（`127.0.0.1:7890`）走代理，**不使用国内镜像源**。
 
 需要真机直连（`xtool devices` / `xtool install` / `xtool dev run`）时再执行：
 
 ```bash
-bash "/mnt/e/Projects/girl-life/iOS setup/wsl/install-usbmuxd.sh"
+bash "/mnt/e/Projects/Sync/ios-setup/wsl/install-usbmuxd.sh"
 ```
 
 Windows 侧（管理员 PowerShell）：
 
 ```powershell
-.\iOS setup\windows\install-usbipd.ps1
+.\ios-setup\windows\install-usbipd.ps1
 # 连接 iPad、解锁并点“信任此电脑”后：
-.\iOS setup\windows\attach-ipad.ps1 -WslDistro Rocky-9
+.\ios-setup\windows\attach-ipad.ps1 -WslDistro Rocky-9
 ```
 
 > **只构建 IPA 不需要 USB/usbmuxd/usbipd**：`xtool dev build --ipa`（默认不签名）生成的 IPA
@@ -65,31 +66,32 @@ Windows 侧（管理员 PowerShell）：
 
 ### 手动步骤（等价，供排查）
 
-### 1. 配置镜像源
+在 WSL 内先 `clashon`（在 `/mnt` 下操作只是排查用，正常由 provisioning 完成）：
+
+### 1. 下载官方 AppImage
 
 ```bash
-mkdir -p ~/.config/containers
-cp "registries.conf" ~/.config/containers/registries.conf
-```
-
-### 2. 下载官方 AppImage
-
-```bash
+clashon
 mkdir -p ~/.local/share/xtool
 curl -fL https://github.com/xtool-org/xtool/releases/download/1.27.0/xtool-x86_64.AppImage \
   -o ~/.local/share/xtool/xtool.AppImage
 chmod +x ~/.local/share/xtool/xtool.AppImage
+echo 1.27.0 > ~/.local/share/xtool/xtool.version
 ```
 
 `releases/latest` 当前指向 `1.27.0`（stable）；`2.0.0-beta.*` 为预发布版本，按需自行改版本号。
 
-### 3. 构建最小容器镜像
+### 2. 构建最小容器镜像
 
 ```bash
 podman build -t localhost/xtool:1.27.0 -f Containerfile .
 ```
 
-### 4. 安装启动脚本
+Podman 继承 `clashon` 导出的 `HTTP_PROXY`/`HTTPS_PROXY`，直接走 Docker Hub，无需配置 mirror。
+如果之前装过旧版 `ios-setup` 的 `~/.config/containers/registries.conf`，provisioning 会自动清理
+（或手动 `rm ~/.config/containers/registries.conf`）。
+
+### 3. 安装启动脚本
 
 ```bash
 cp xtool ~/.local/bin/xtool
@@ -98,7 +100,7 @@ chmod +x ~/.local/bin/xtool
 
 `~/.local/bin` 已在 `PATH` 中。
 
-### 5. 验证
+### 4. 验证
 
 ```bash
 xtool --version   # xtool 1.27.0
@@ -144,8 +146,8 @@ podman run --rm -i --userns=keep-id \
 |---|---|
 | `~/.local/bin/xtool` | 启动脚本（仅几 KB） |
 | `~/.local/share/xtool/xtool.AppImage` | 官方 AppImage（约 55 MB） |
+| `~/.local/share/xtool/xtool.version` | 已安装版本标记（provisioning 据此决定是否重下） |
 | `~/.local/share/containers/` | Podman 镜像存储 |
-| `~/.config/containers/registries.conf` | 镜像源配置 |
 | `~/.config/xtool/`、`~/.cache/xtool/` | xtool 登录态 / 缓存（由 xtool 自己创建） |
 
 `Xcode.xip` 这类大安装包建议放在 `~/projects/xtool/` 等目录（不要放 `~` 根目录），在对应目录执行
@@ -157,8 +159,9 @@ podman run --rm -i --userns=keep-id \
    - `Xcode.xip` 必须放在容器可见的路径（`$HOME` 或当前目录下）。
    - 仅生成未签名 IPA（交给 iLoader 签名安装）时不需要 Apple 登录/USB；`xtool dev build --ipa` 即可。
 2. 真机连接（可选）：运行 `wsl/install-usbmuxd.sh` 和 Windows 侧 `install-usbipd.ps1` / `attach-ipad.ps1`。
-3. 磁盘上的 `xtool` 启动脚本是按 xtool 1.27.0 固定镜像 tag 写的，升级版本时同步改镜像 tag
-   （或设置 `XTOOL_VERSION` / `XTOOL_IMAGE` 重新运行 `install-xtool.sh`）。
+3. 升级 xtool：改 `src/versions.json` 的 `xtool` 版本号后重新运行 WSL provisioning，
+   会自动下载新 AppImage 并重建镜像；旧 `localhost/xtool:<旧版本>` 镜像可按需
+   `podman rmi` 清理。
 
 ## 参考
 

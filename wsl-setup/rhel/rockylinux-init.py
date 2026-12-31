@@ -134,6 +134,9 @@ def build_asset_tar() -> bytes:
         None, read_repo_file("src/agents/opencode/configs/opencode.jsonc")
     )
 
+    assets["xtool/Containerfile"] = (None, read_repo_file("ios-setup/Containerfile"))
+    assets["xtool/xtool"] = (None, read_repo_file("ios-setup/xtool"))
+
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
         for arcname, (path, data) in assets.items():
@@ -243,7 +246,8 @@ def wait_for_systemd(distro: str) -> None:
     print(f"event=systemd_state state={last_state}")
 
 
-def verify_all(distro: str, user: str, opencode_version: str, skills_version: str) -> None:
+def verify_all(distro: str, user: str, opencode_version: str, skills_version: str,
+               xtool_version: str) -> None:
     default_user = run(["wsl", "-d", distro, "--", "whoami"], capture=True)
     actual_user = (default_user.stdout or b"").decode("utf-8", "replace").strip()
     if actual_user != user:
@@ -287,6 +291,18 @@ def verify_all(distro: str, user: str, opencode_version: str, skills_version: st
         sys.exit(f"Error: skills version mismatch (expected {skills_version}, got {actual!r})")
     print(f"event=verified check=skills_cli value={actual}")
 
+    result = wsl_bash(
+        distro, user,
+        'cd "$HOME" && ~/.local/bin/xtool --version',
+        capture=True,
+    )
+    actual = (result.stdout or b"").decode("utf-8", "replace").strip()
+    if _version_of(actual) != xtool_version.lstrip("v"):
+        sys.exit(
+            f"Error: xtool version mismatch (expected {xtool_version}, got {actual!r})"
+        )
+    print(f"event=verified check=xtool_version value={actual}")
+
     # Rootless podman bind mount smoke test (image is cached after first run; pull uses proxy)
     test_cmd = (
         ". /usr/local/bin/clash-proxy.sh && clashon >/dev/null && "
@@ -321,8 +337,9 @@ def main() -> None:
     versions = load_versions()
     opencode_version = versions.get("opencode-cli")
     skills_version = versions.get("skills")
-    if not opencode_version or not skills_version:
-        sys.exit("Error: 'opencode-cli' or 'skills' missing in src/versions.json")
+    xtool_version = versions.get("xtool")
+    if not opencode_version or not skills_version or not xtool_version:
+        sys.exit("Error: 'opencode-cli', 'skills' or 'xtool' missing in src/versions.json")
 
     stage_dir = None
     try:
@@ -376,9 +393,19 @@ def main() -> None:
                          "OPENCODE_PASSWORD_SECRET": secret,
                      })
 
-        # 7. Verify
+        # 7. xtool (AppImage + Podman image + launcher, all via clashon)
+        with step("Install xtool"):
+            wsl_bash(args.distro, "root", f"{stage_dir}/init-scripts/install-xtool.sh",
+                     env_vars={
+                         "TARGET_USER": args.user,
+                         **stage_env,
+                         "XTOOL_VERSION": xtool_version,
+                     })
+
+        # 8. Verify
         with step("Verify WSL setup"):
-            verify_all(args.distro, args.user, opencode_version, skills_version)
+            verify_all(args.distro, args.user, opencode_version, skills_version,
+                       xtool_version)
     finally:
         if stage_dir:
             wsl_bash(args.distro, "root", f"rm -rf {shlex.quote(stage_dir)}", check=False)

@@ -81,11 +81,9 @@ if ($stateLine -match 'Attached') {
   & usbipd detach --busid $BusId
 }
 
-$attachArgs = @('attach', '--busid', $BusId)
+$attachArgs = @('attach', '--wsl', '--busid', $BusId)
 if ($WslDistro) {
-  $attachArgs += @('--wsl', $WslDistro)
-} else {
-  $attachArgs += '--wsl'
+  $attachArgs += @('--distribution', $WslDistro)
 }
 if ($AutoAttach) {
   $attachArgs += '--auto-attach'
