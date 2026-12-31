@@ -54,7 +54,9 @@ def check_uv_version() -> bool:
     if not binary.is_file():
         return False
     result = run([str(binary), "--version"], capture=True, check=False)
-    return result.returncode == 0 and version_matches(result.stdout or "", UV_VERSION)
+    parts = (result.stdout or "").split()
+    return (result.returncode == 0 and len(parts) >= 2
+            and parts[1] == UV_VERSION.lstrip("v"))
 
 
 def check_podman_rootless_bind() -> bool:

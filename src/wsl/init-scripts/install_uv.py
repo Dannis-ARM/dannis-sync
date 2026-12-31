@@ -11,7 +11,6 @@ from common import (
     load_target_user,
     log,
     run_user,
-    version_of,
 )
 
 
@@ -20,7 +19,8 @@ def uv_version(user) -> str:
         user, ["bash", "-c", 'uv --version 2>/dev/null || "$HOME/.local/bin/uv" --version 2>/dev/null'],
         capture=True, check=False,
     )
-    return version_of(result.stdout or "") if result.returncode == 0 else ""
+    parts = (result.stdout or "").split()
+    return parts[1] if result.returncode == 0 and len(parts) >= 2 else ""
 
 
 def install_uv(user, expected: str) -> None:
@@ -34,8 +34,8 @@ def install_uv(user, expected: str) -> None:
             "bash", "-c",
             (
                 "set -euo pipefail\n"
-                "curl -fsSL https://astral.sh/uv/$1/install.sh "
-                "| sh -s -- --no-modify-path"
+                "export UV_NO_MODIFY_PATH=1\n"
+                "curl -fsSL https://astral.sh/uv/$1/install.sh | sh"
             ),
             "_", expected.lstrip("v"),
         ])
