@@ -5,13 +5,33 @@ import shutil
 import sys
 from pathlib import Path
 
-from common import check_root, die, ensure_proxy, load_target_user, log, run, warn
+from common import (
+    check_root,
+    die,
+    ensure_proxy,
+    load_target_user,
+    log,
+    run,
+    warn,
+    write_if_changed,
+)
 
 PACKAGES = [
     "git", "curl", "jq", "tar", "zip", "unzip", "tmux", "vim-enhanced", "htop",
     "openssh-clients", "cronie", "podman", "podman-docker", "fuse-overlayfs",
     "dnf-plugins-core", "epel-release", "python3",
 ]
+
+REGISTRIES_CONF = "/etc/containers/registries.conf.d/99-mirrors.conf"
+REGISTRIES_CONTENT = """[[registry]]
+location = "docker.io"
+
+[[registry.mirror]]
+location = "docker.1ms.run"
+
+[[registry.mirror]]
+location = "docker.m.daocloud.io"
+"""
 
 
 def enable_repos() -> None:
@@ -78,6 +98,9 @@ def config_system() -> None:
         die("crond is not enabled.")
     if run(["systemctl", "is-active", "--quiet", "crond"], check=False).returncode != 0:
         die("crond is not active.")
+
+    if write_if_changed(REGISTRIES_CONF, REGISTRIES_CONTENT):
+        log("Configured Docker Hub mirrors (docker.1ms.run, docker.m.daocloud.io)")
 
     log("Enabling podman shared mount unit...")
     run(["systemctl", "daemon-reload"])

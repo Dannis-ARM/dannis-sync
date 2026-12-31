@@ -26,6 +26,7 @@ Single-context layout: one `GLOSSARY.md` at the repo root plus `docs/adr/`. See 
 ## WSL provisioning (`src/wsl`)
 
 - Windows-side scripts are Python (`wsl_common.py` shared helpers); WSL-side logic is Python under `src/wsl/init-scripts/` (`common.py` shared helpers). Bash is only for generated user-shell functions. Do not use PowerShell for WSL provisioning.
+- Rocky 9 ships Python 3.9: in-distro `init-scripts` must stay Python 3.9 compatible (no `X | Y` type unions, no `Path.write_text(newline=...)`, no 3.10+ stdlib APIs); verify with `wsl -d Rocky-9 -- python3 -m py_compile ...`.
 - No `/mnt` access: stage assets into WSL as a tar stream over stdin, then delete the staging directory.
 - Verify environment state by command exit codes (e.g. `systemctl is-enabled --quiet`), not by matching human-readable command output. Parse only structured or explicitly machine-readable output.
 - Keep scripts idempotent: compare file contents before writing, skip restarts when nothing changed.

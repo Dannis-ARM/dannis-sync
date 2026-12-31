@@ -18,6 +18,7 @@ from common import (
     run_user,
     stage_dir,
     version_matches,
+    write_text,
 )
 
 
@@ -43,7 +44,7 @@ def install_appimage(user, version: str) -> None:
         tmp.chmod(0o755)
         chown_user(tmp, user)
         tmp.replace(appimage)
-        version_file.write_text(f"{version}\n", encoding="utf-8", newline="\n")
+        write_text(version_file, f"{version}\n")
         chown_user(version_file, user)
     finally:
         tmp.unlink(missing_ok=True)
@@ -51,14 +52,14 @@ def install_appimage(user, version: str) -> None:
 
 
 def build_image(user, containerfile: Path, image: str) -> None:
-    exists = run_user(user, ["podman", "image", "exists", image], check=False)
+    exists = run_user(user, ["podman", "image", "inspect", image], check=False)
     if exists.returncode == 0:
         log(f"Container image {image} already exists")
         return
     ensure_proxy()
     log(f"Building container image {image}...")
-    run_user(user, ["podman", "build", "-t", image, "-f", str(containerfile),
-                    str(containerfile.parent)])
+    run_user(user, ["podman", "build", "--network=host", "-t", image,
+                    "-f", str(containerfile), str(containerfile.parent)])
 
 
 def install_launcher(user, launcher_src: Path, image: str) -> None:
@@ -74,7 +75,7 @@ def install_launcher(user, launcher_src: Path, image: str) -> None:
     chown_user(launcher.parent, user)
     if launcher.exists() or launcher.is_symlink():
         launcher.unlink()
-    launcher.write_text(desired, encoding="utf-8", newline="\n")
+    write_text(launcher, desired)
     launcher.chmod(0o755)
     chown_user(launcher, user)
     log(f"Installed xtool launcher at {launcher}")

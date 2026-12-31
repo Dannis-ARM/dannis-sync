@@ -26,6 +26,7 @@ from common import (
     version_of,
     warn,
     write_if_changed,
+    write_text,
 )
 
 PASSWORD_RE = re.compile(r"^[A-Za-z0-9._~+/=-]+$")
@@ -163,7 +164,7 @@ def write_server_env(user) -> bool:
         SERVER_ENV.parent.mkdir(parents=True, exist_ok=True)
         SERVER_ENV.parent.chmod(0o700)
         tmp = SERVER_ENV.with_name(SERVER_ENV.name + ".tmp")
-        tmp.write_text(desired, encoding="utf-8", newline="\n")
+        write_text(tmp, desired)
         tmp.chmod(0o600)
         tmp.replace(SERVER_ENV)
         changed = True

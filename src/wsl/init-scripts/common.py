@@ -6,7 +6,7 @@ import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, Optional, Union
 
 CLASH_PROXY_SCRIPT = "/usr/local/bin/clash-proxy.sh"
 CLASH_PROXY_URL = "http://127.0.0.1:7890"
@@ -52,7 +52,7 @@ def stage_dir() -> Path:
     return Path(os.environ.get("STAGE_DIR", "/tmp/wsl-setup-stage"))
 
 
-def load_target_user(name: str | None = None) -> User:
+def load_target_user(name: Optional[str] = None) -> User:
     username = name or target_user_name()
     result = run(["getent", "passwd", username], capture=True, check=False)
     fields = (result.stdout or "").strip().split(":")
@@ -67,7 +67,7 @@ def load_target_user(name: str | None = None) -> User:
 
 
 def run(cmd: list[str], *, capture: bool = False, check: bool = True,
-        cwd: Path | str | None = None) -> subprocess.CompletedProcess:
+        cwd: Optional[Union[Path, str]] = None) -> subprocess.CompletedProcess:
     result = subprocess.run(
         cmd,
         capture_output=capture,
@@ -84,10 +84,12 @@ def run(cmd: list[str], *, capture: bool = False, check: bool = True,
 
 
 def run_user(user: User, cmd: list[str], *, capture: bool = False,
-             check: bool = True, cwd: Path | str | None = None) -> subprocess.CompletedProcess:
+             check: bool = True,
+             cwd: Optional[Union[Path, str]] = None) -> subprocess.CompletedProcess:
     env_args = [
         f"HOME={user.home}",
         f"XDG_RUNTIME_DIR=/run/user/{user.uid}",
+        f"DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/{user.uid}/bus",
         f"HTTP_PROXY={os.environ.get('HTTP_PROXY', '')}",
         f"HTTPS_PROXY={os.environ.get('HTTPS_PROXY', '')}",
         f"http_proxy={os.environ.get('http_proxy', '')}",
@@ -129,25 +131,31 @@ def ensure_proxy() -> None:
     _state["proxy_ready"] = True
 
 
-def write_if_changed(path: Path | str, content: str, mode: int = 0o644) -> bool:
+def write_text(path: Union[Path, str], content: str) -> None:
+    """Write UTF-8 text with LF newlines (Python 3.9 compatible)."""
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(content)
+
+
+def write_if_changed(path: Union[Path, str], content: str, mode: int = 0o644) -> bool:
     """Write text only when it differs; return True when the file changed."""
     target = Path(path)
     if target.is_file() and target.read_text(encoding="utf-8") == content:
         return False
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8", newline="\n")
+    write_text(target, content)
     target.chmod(mode)
     return True
 
 
-def ensure_line(path: Path | str, line: str) -> bool:
+def ensure_line(path: Union[Path, str], line: str) -> bool:
     """Append a line unless already present; return True when appended."""
     target = Path(path)
     existing = target.read_text(encoding="utf-8") if target.is_file() else ""
     if line in existing.splitlines():
         return False
     prefix = existing if not existing or existing.endswith("\n") else existing + "\n"
-    target.write_text(f"{prefix}{line}\n", encoding="utf-8", newline="\n")
+    write_text(target, f"{prefix}{line}\n")
     return True
 
 
@@ -160,5 +168,5 @@ def version_matches(actual: str, expected: str) -> bool:
     return version_of(actual) == expected.lstrip("v")
 
 
-def chown_user(path: Path | str, user: User) -> None:
+def chown_user(path: Union[Path, str], user: User) -> None:
     run(["chown", f"{user.uid}:{user.uid}", str(path)])
