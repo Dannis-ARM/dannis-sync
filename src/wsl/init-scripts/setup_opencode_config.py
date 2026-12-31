@@ -15,6 +15,7 @@ from common import (
     run,
     stage_dir,
     version_of,
+    write_if_changed,
 )
 
 
@@ -38,6 +39,21 @@ def deploy_config(user) -> None:
     log("OpenCode config updated")
 
 
+def deploy_agents(user) -> None:
+    src_dir = stage_dir() / "opencode"
+    content = (
+        (src_dir / "AGENTS.md").read_text(encoding="utf-8")
+        + "\n\n"
+        + (src_dir / "external-agent-delegation-opencode.md").read_text(encoding="utf-8")
+    )
+    target = user.home / ".config" / "opencode" / "AGENTS.md"
+    if write_if_changed(target, content):
+        chown_user(target, user)
+        log("OpenCode AGENTS.md updated")
+    else:
+        log("OpenCode AGENTS.md already up to date")
+
+
 def skills_version() -> str:
     if not shutil.which("skills"):
         return ""
@@ -51,6 +67,7 @@ def main() -> int:
     expected = os.environ["SKILLS_VERSION"]
 
     deploy_config(user)
+    deploy_agents(user)
 
     current = skills_version()
     if current == expected.lstrip("v"):

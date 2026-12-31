@@ -113,6 +113,12 @@ def build_asset_tar() -> bytes:
     assets["opencode/opencode.jsonc"] = (
         None, read_repo_file("src/agents/opencode/configs/opencode.jsonc")
     )
+    assets["opencode/AGENTS.md"] = (
+        None, read_repo_file("src/agents/AGENTS.md")
+    )
+    assets["opencode/external-agent-delegation-opencode.md"] = (
+        None, read_repo_file("src/agents/skills/external-agent-delegation-opencode.md")
+    )
 
     ios_dir = script_dir / "ios-setup"
     for script in sorted(ios_dir.glob("*.py")):

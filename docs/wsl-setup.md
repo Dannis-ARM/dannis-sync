@@ -21,7 +21,7 @@ src/wsl/
     ├── install_with_proxy.py     # Packages, Node.js 22, crond, timezone, shared mount and linger
     ├── setup_dotfiles.py         # Apply repo dotfiles and deploy shared .gitconfig via include.path
     ├── install_opencode.py       # OpenCode CLI via official installer, bws + bwsw, opencode-serve unit + password fetched via bwsw
-    ├── setup_opencode_config.py  # Deploy opencode.jsonc and install pinned skills CLI via npm
+    ├── setup_opencode_config.py  # Deploy opencode.jsonc + AGENTS.md and install pinned skills CLI via npm
     └── verify.py                 # Exit-code based verification (systemd units, mount propagation, linger, versions, rootless podman bind mount)
 ```
 
@@ -40,7 +40,7 @@ src/wsl/
    - Verifies `/etc/os-release` is Rocky Linux 9, then deletes the `.wsl` image
 4. `set_wsl_default.py`: `wsl --set-default Rocky-9` sets Rocky 9 as the default WSL distro
 5. `rockylinux_init.py`
-   - Stages `init-scripts/`, dotfiles scripts, the shared `.gitconfig`, `opencode.jsonc` and `bwsw.py`
+   - Stages `init-scripts/`, dotfiles scripts, the shared `.gitconfig`, `opencode.jsonc`, `AGENTS.md` + delegation fragment and `bwsw.py`
      as a tar stream piped to `wsl ... tar -xf -` (no `/mnt` usage)
    - `create_user.py` creates or updates the default user before configuring WSL
    - `configure_wslconf.py` (`[boot] systemd=true`, `[interop] appendWindowsPath=false`,
@@ -51,7 +51,7 @@ src/wsl/
      from `src/wsl/ios-setup/Containerfile` and installs `src/wsl/ios-setup/xtool` as `~/.local/bin/xtool`; all
      network access goes through the mirrored proxy check in `common.py`
    - `install_opencode.py` installs OpenCode CLI with the official installer pinned to `src/versions.json` (`--version`, `--no-modify-path`), installs pinned `bws` (checksum-verified) and `bwsw` in WSL, and seeds `/etc/opencode/server.env` (`OPENCODE_PASSWORD`) via `bwsw get WSL_OPENCODE_SECRET` using `BWS_ACCESS_TOKEN` from the Windows environment; if unavailable, generates a random password and warns where to read it
-   - `setup_opencode_config.py` deploys `opencode.jsonc` and installs the pinned skills CLI globally via npm; Matt Pocock skills are not installed
+   - `setup_opencode_config.py` deploys `opencode.jsonc` and `~/.config/opencode/AGENTS.md` (global AGENTS.md + OpenCode delegation fragment), and installs the pinned skills CLI globally via npm; Matt Pocock skills are not installed
    - Configures `XDG_RUNTIME_DIR` in `~/.bashrc` and enables systemd linger for the default user
    - Verifies the default user launches as expected and runs `verify.py` as the target user, which checks `crond` / `opencode-serve` via `systemctl is-enabled --quiet` / `is-active --quiet`, mount propagation, linger, tool versions, and a rootless podman bind mount — all by exit code
    - Runs `ios-setup/verify.py` as the target user to check the Swift and xtool versions

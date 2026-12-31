@@ -42,6 +42,13 @@ def check_opencode_version() -> bool:
     return result.returncode == 0 and version_matches(result.stdout or "", OPENCODE_VERSION)
 
 
+def check_opencode_agents() -> bool:
+    agents = Path.home() / ".config" / "opencode" / "AGENTS.md"
+    if not agents.is_file():
+        return False
+    return "## External Agent Delegation" in agents.read_text(encoding="utf-8")
+
+
 def check_skills_version() -> bool:
     if not shutil.which("skills"):
         return False
@@ -81,6 +88,7 @@ CHECKS = [
     ("shared_mount", check_shared_mount),
     ("user_linger", check_user_linger),
     ("opencode_version", check_opencode_version),
+    ("opencode_agents", check_opencode_agents),
     ("skills_cli_version", check_skills_version),
     ("uv_version", check_uv_version),
     ("podman_rootless_bind", check_podman_rootless_bind),
