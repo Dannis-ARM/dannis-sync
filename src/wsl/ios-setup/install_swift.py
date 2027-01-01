@@ -67,11 +67,9 @@ def install_toolchain(user, version: str) -> None:
     toolchain = user.home / SWIFTLY_DIR / "toolchains" / version
     if toolchain.is_dir():
         log(f"Swift {version} already installed")
-    else:
-        log(f"Installing Swift {version}...")
-        run_user(user, [str(swiftly), "install", version, "--assume-yes"],
-                 cwd=user.home)
-    run_user(user, [str(swiftly), "use", version, "--global-default", "--assume-yes"],
+        return
+    log(f"Installing Swift {version}...")
+    run_user(user, [str(swiftly), "install", version, "--assume-yes"],
              cwd=user.home)
     if not toolchain.is_dir():
         die(f"Swift {version} toolchain directory not found: {toolchain}")
@@ -81,11 +79,19 @@ def main() -> int:
     check_root()
     user = load_target_user()
     version = os.environ["SWIFT_VERSION"].lstrip("v")
+    swiftly = user.home / SWIFTLY_DIR / "bin" / "swiftly"
+    toolchain = user.home / SWIFTLY_DIR / "toolchains" / version
 
-    ensure_proxy()
-    install_prereqs()
-    install_swiftly(user)
-    install_toolchain(user, version)
+    if swiftly.is_file() and toolchain.is_dir():
+        log(f"Swift {version} already installed")
+    else:
+        ensure_proxy()
+        install_prereqs()
+        install_swiftly(user)
+        install_toolchain(user, version)
+
+    run_user(user, [str(swiftly), "use", version, "--global-default", "--assume-yes"],
+             cwd=user.home)
     return 0
 
 

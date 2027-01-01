@@ -11,7 +11,7 @@ Personal Windows development environment bootstrap, configuration sync, and WSL 
 | **Bootstrap** | Dependency-aware, idempotent, fail-soft installation of all Windows components |
 | **SDKs & tools** | Java, Python (`uv`), Node.js (`pnpm`, `bun`), PowerShell, Scoop, GitHub CLI, Windows Terminal, `jq`, Bitwarden Secrets Manager CLI, Clash Verge |
 | **Agents** | Claude Code, CC Switch, OpenCode (desktop, CLI, config, proxy, autostart, skills), Codex CLI + desktop proxy, user-defined skills |
-| **WSL** | Rocky Linux 9 provisioning, mirrored networking, OpenCode background service, xtool/Podman setup |
+| **WSL** | Rocky Linux 9 provisioning, mirrored networking, GitHub CLI, OpenCode background service, xtool/Podman setup |
 | **VSCode sync** | Symlinks `settings.json` and `keybindings.json` from the repository, backing up existing files |
 | **Utilities** | Proxy toggle, Windows PATH, startup folder, scheduled tasks, ZIP hasher, `bwsw` secret lookup |
 | **Configs** | Shared Git config, Unix shell configs, Vimium-C config, proxy routing rules |
@@ -130,7 +130,7 @@ Provisioning is part of bootstrap (`WSL Rocky 9`) and can also be run manually:
 python src/wsl/setup_wsl.py
 ```
 
-The setup verifies Windows/WSL prerequisites, configures `.wslconfig` for mirrored networking and memory sizing, imports the Rocky Linux 9 image, configures the default user, installs packages and OpenCode, and deploys xtool via Podman.
+The setup verifies Windows/WSL prerequisites, configures `.wslconfig` for mirrored networking and memory sizing, imports the Rocky Linux 9 image, configures the default user, installs packages and OpenCode (including the Matt Pocock and user-defined skills), and deploys xtool via Podman.
 
 See [docs/wsl-setup.md](docs/wsl-setup.md) for architecture and [src/wsl/ios-setup/README.md](src/wsl/ios-setup/README.md) for xtool/Podman and optional USB device setup.
 

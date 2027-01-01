@@ -19,7 +19,7 @@ from common import (
 PACKAGES = [
     "git", "curl", "jq", "tar", "zip", "unzip", "tmux", "vim-enhanced", "htop",
     "openssh-clients", "cronie", "podman", "podman-docker", "fuse-overlayfs",
-    "dnf-plugins-core", "epel-release", "python3",
+    "dnf-plugins-core", "epel-release", "python3", "gh",
 ]
 
 REGISTRIES_CONF = "/etc/containers/registries.conf.d/99-mirrors.conf"

@@ -64,8 +64,37 @@ def test_build_asset_tar_stages_agents_files():
         fragment = tar.extractfile(
             "opencode/external-agent-delegation-opencode.md"
         ).read()
+        skill = tar.extractfile(
+            "skills/user-defined/ponytail/SKILL.md"
+        ).read()
     assert b"\r\n" not in agents
     assert b"\r\n" not in fragment
     assert agents == (ROOT / "src" / "agents" / "AGENTS.md").read_bytes().replace(
         b"\r\n", b"\n"
     )
+    assert skill == (
+        ROOT / "src" / "agents" / "skills" / "user-defined" / "ponytail" / "SKILL.md"
+    ).read_bytes().replace(b"\r\n", b"\n")
+
+
+def test_deploy_user_skills_is_idempotent(tmp_path, monkeypatch):
+    for name in ("ponytail", "create-readme", "opencode", "github-download", "codex"):
+        skill_dir = tmp_path / "stage" / "skills" / "user-defined" / name
+        skill_dir.mkdir(parents=True)
+        (skill_dir / "SKILL.md").write_text(f"# {name}\n", encoding="utf-8")
+    home = tmp_path / "home"
+    user = SimpleNamespace(name="tester", home=home, uid=1000)
+    chowns = []
+    monkeypatch.setattr(setup_opencode_config, "stage_dir", lambda: tmp_path / "stage")
+    monkeypatch.setattr(
+        setup_opencode_config, "run", lambda cmd, **kwargs: chowns.append(cmd)
+    )
+
+    setup_opencode_config.deploy_user_skills(user)
+    setup_opencode_config.deploy_user_skills(user)
+
+    root = home / ".agents" / "skills"
+    for name in ("ponytail", "create-readme", "opencode", "github-download", "codex"):
+        assert (root / name / "SKILL.md").read_text(encoding="utf-8") == f"# {name}\n"
+    assert len(chowns) == 1
+    assert chowns[0][:2] == ["chown", "-R"]

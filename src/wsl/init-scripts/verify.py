@@ -12,6 +12,8 @@ TARGET_USER = os.environ["TARGET_USER"]
 OPENCODE_VERSION = os.environ["OPENCODE_CLI_VERSION"]
 SKILLS_VERSION = os.environ["SKILLS_VERSION"]
 UV_VERSION = os.environ["UV_VERSION"]
+MATT_SKILLS = ("grilling", "to-tickets", "to-spec", "implement", "prototype")
+USER_SKILLS = ("ponytail", "create-readme", "opencode", "github-download", "codex")
 
 
 def systemd_check(unit: str, command: str) -> bool:
@@ -56,6 +58,14 @@ def check_skills_version() -> bool:
     return result.returncode == 0 and version_matches(result.stdout or "", SKILLS_VERSION)
 
 
+def check_skills_installed() -> bool:
+    root = Path.home() / ".agents" / "skills"
+    return all(
+        (root / name / "SKILL.md").is_file()
+        for name in MATT_SKILLS + USER_SKILLS
+    )
+
+
 def check_uv_version() -> bool:
     binary = Path.home() / ".local" / "bin" / "uv"
     if not binary.is_file():
@@ -64,6 +74,12 @@ def check_uv_version() -> bool:
     parts = (result.stdout or "").split()
     return (result.returncode == 0 and len(parts) >= 2
             and parts[1] == UV_VERSION.lstrip("v"))
+
+
+def check_gh() -> bool:
+    if not shutil.which("gh"):
+        return False
+    return run(["gh", "--version"], capture=True, check=False).returncode == 0
 
 
 def check_podman_rootless_bind() -> bool:
@@ -90,7 +106,9 @@ CHECKS = [
     ("opencode_version", check_opencode_version),
     ("opencode_agents", check_opencode_agents),
     ("skills_cli_version", check_skills_version),
+    ("skills_installed", check_skills_installed),
     ("uv_version", check_uv_version),
+    ("gh", check_gh),
     ("podman_rootless_bind", check_podman_rootless_bind),
 ]
 

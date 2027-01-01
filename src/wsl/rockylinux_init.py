@@ -120,6 +120,12 @@ def build_asset_tar() -> bytes:
         None, read_repo_file("src/agents/skills/external-agent-delegation-opencode.md")
     )
 
+    user_skills_dir = script_dir.parent / "agents" / "skills" / "user-defined"
+    for skill in sorted(p for p in user_skills_dir.iterdir() if p.is_dir()):
+        for file in sorted(p for p in skill.rglob("*") if p.is_file()):
+            relative = file.relative_to(user_skills_dir).as_posix()
+            assets[f"skills/user-defined/{relative}"] = (file, None)
+
     ios_dir = script_dir / "ios-setup"
     for script in sorted(ios_dir.glob("*.py")):
         assets[f"ios-setup/{script.name}"] = (script, None)

@@ -481,4 +481,9 @@
   ],
   "update.mode": "manual",
   "claudeCode.hideOnboarding": true,
+  "editor.accessibilitySupport": "off",
+  "azureTerraform.survey": {
+    "surveyPromptDate": "2027-01-11T06:33:25.459Z",
+    "surveyPromptIgnoredCount": 0
+  },
 }
