@@ -12,6 +12,7 @@ from common import (
     load_target_user,
     log,
     run,
+    run_user,
     warn,
     write_if_changed,
 )
@@ -84,6 +85,19 @@ def install_node() -> None:
     log(f"Node.js {version} installed")
 
 
+def configure_npm_prefix() -> None:
+    user = load_target_user()
+    prefix = str(user.home / ".local")
+    result = run_user(
+        user, ["npm", "config", "get", "prefix"], capture=True, check=False,
+    )
+    if result.returncode == 0 and (result.stdout or "").strip() == prefix:
+        log(f"npm global prefix already set to {prefix}")
+        return
+    log(f"Setting npm global prefix to {prefix}...")
+    run_user(user, ["npm", "config", "set", "prefix", prefix])
+
+
 def config_system() -> None:
     if not Path("/run/systemd/system").is_dir():
         die("systemd is not running; cannot configure services.")
@@ -132,6 +146,7 @@ def main() -> int:
     enable_repos()
     install_tools()
     install_node()
+    configure_npm_prefix()
     config_system()
     log("System initialization completed successfully!")
     return 0

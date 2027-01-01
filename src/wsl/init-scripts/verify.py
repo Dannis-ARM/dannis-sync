@@ -76,6 +76,12 @@ def check_uv_version() -> bool:
             and parts[1] == UV_VERSION.lstrip("v"))
 
 
+def check_npm_prefix() -> bool:
+    expected = str(Path.home() / ".local")
+    result = run(["npm", "config", "get", "prefix"], capture=True, check=False)
+    return result.returncode == 0 and (result.stdout or "").strip() == expected
+
+
 def check_gh() -> bool:
     if not shutil.which("gh"):
         return False
@@ -108,6 +114,7 @@ CHECKS = [
     ("skills_cli_version", check_skills_version),
     ("skills_installed", check_skills_installed),
     ("uv_version", check_uv_version),
+    ("npm_prefix", check_npm_prefix),
     ("gh", check_gh),
     ("podman_rootless_bind", check_podman_rootless_bind),
 ]

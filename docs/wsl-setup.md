@@ -18,7 +18,7 @@ src/wsl/
     ├── configure_wslconf.py      # Overwrite /etc/wsl.conf + podman shared mount systemd unit
     ├── create_user.py            # Create/converge default user (wheel + NOPASSWD sudo)
     ├── setup_clash.py            # Writes mirrored-only clashon/clashoff shell functions (127.0.0.1:7890) and bashrc source line
-    ├── install_with_proxy.py     # Packages (incl. gh), Node.js 22, crond, timezone, shared mount and linger
+    ├── install_with_proxy.py     # Packages (incl. gh), Node.js 22, user npm prefix (~/.local), crond, timezone, shared mount and linger
     ├── setup_dotfiles.py         # Apply repo dotfiles and deploy shared .gitconfig via include.path
     ├── install_opencode.py       # OpenCode CLI via official installer, bws + bwsw, opencode-serve unit + password fetched via bwsw
     ├── setup_opencode_config.py  # Deploy opencode.jsonc + AGENTS.md, install pinned skills CLI via npm, Matt Pocock skills and user-defined skills
@@ -45,7 +45,7 @@ src/wsl/
    - `create_user.py` creates or updates the default user before configuring WSL
    - `configure_wslconf.py` (`[boot] systemd=true`, `[interop] appendWindowsPath=false`,
      `[user] default=<user>`, podman shared mount unit); terminates the distro only when `wsl.conf` changed
-   - `setup_clash.py` -> `install_with_proxy.py` (packages + Node.js 22 via dnf module) -> `setup_dotfiles.py` -> `install_opencode.py` -> `setup_opencode_config.py` -> `ios-setup/install_swift.py` -> `ios-setup/install_xtool.py`
+   - `setup_clash.py` -> `install_with_proxy.py` (packages + Node.js 22 via dnf module, user `npm config set prefix ~/.local`) -> `setup_dotfiles.py` -> `install_opencode.py` -> `setup_opencode_config.py` -> `ios-setup/install_swift.py` -> `ios-setup/install_xtool.py`
    - `ios-setup/install_swift.py` installs the pinned Swift version from `src/versions.json` via `swiftly` into `~/.local/share/swiftly` (Rocky 9 uses the UBI9 toolchain), after installing the required `dnf` build dependencies
    - `ios-setup/install_xtool.py` downloads the pinned xtool AppImage, builds `localhost/xtool:<version>`
      from `src/wsl/ios-setup/Containerfile` and installs `src/wsl/ios-setup/xtool` as `~/.local/bin/xtool`; all
