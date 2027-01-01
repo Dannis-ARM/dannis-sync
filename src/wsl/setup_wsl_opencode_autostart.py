@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SERVER_URL = "http://127.0.0.1:4096"
+SERVER_URL = "http://0.0.0.0:4096"
 NOTIFY_SCRIPT = REPO_ROOT / "src" / "agents" / "opencode" / "show-opencode-server-info.ps1"
 BOOT_SCRIPT = REPO_ROOT / "src" / "agents" / "opencode" / "wsl_opencode_boot.py"
 STARTUP_BATCH_NAME = "WSL OpenCode.bat"
