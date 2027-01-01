@@ -277,9 +277,16 @@ def register_software() -> list[Software]:
         script_path=src_dir / "agents" / "opencode" / "setup_opencode_proxy.py",
         always_run=True,
     )).add_task(Task(
-        name="Configure OpenCode service autostart",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-autostart.ps1",
+        name="Configure Windows OpenCode service autostart",
+        script_path=src_dir / "agents" / "opencode" / "setup_windows_opencode_service.py",
         always_run=True,
+    )).add_task(Task(
+        name="Apply Windows OpenCode service config",
+        script_path=src_dir / "agents" / "opencode" / "windows_opencode_service.py",
+        always_run=True,
+    )).add_task(Task(
+        name="Allow OpenCode 4097 from EasyTier in Windows Firewall",
+        script_path=src_dir / "agents" / "opencode" / "configure_opencode_firewall.py",
     )).add_task(Task(
         name="Configure OpenCode skills",
         script_path=src_dir / "agents" / "opencode" / "setup_opencode_skills.py",

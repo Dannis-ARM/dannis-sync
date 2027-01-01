@@ -107,7 +107,7 @@ After install, disable the desktop app's own startup entry under **Settings > Ap
 ### Agents and skills
 
 - **Claude Code**: CLI installation plus `statusline` and notification hooks via [src/agents/claude/](src/agents/claude/).
-- **OpenCode**: Desktop and CLI installation, repository-symlinked `opencode.jsonc`, background-service proxy configuration, logon autostart, and global Matt Pocock skills via [src/agents/opencode/](src/agents/opencode/).
+- **OpenCode**: Desktop and CLI installation, repository-symlinked `opencode.jsonc`, background-service proxy configuration, fixed-port Windows service on `0.0.0.0:4097` with password synced from Bitwarden at logon, EasyTier firewall rule, and global Matt Pocock skills via [src/agents/opencode/](src/agents/opencode/).
 - **User-defined skills**: installed from [src/agents/skills/user-defined/](src/agents/skills/user-defined/) into `.codex/skills`, `.claude/skills`, and `.agents/skills`.
 - **Project-scoped skills**: use the `skills` CLI and commit `skills-lock.json`:
 

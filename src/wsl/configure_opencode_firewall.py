@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Allow inbound OpenCode server (TCP 4096) only from the current LAN subnet.
+"""Allow inbound WSL OpenCode server (TCP 4096) from LAN and EasyTier.
 
-The LAN subnet is detected at runtime from the active physical adapter that has
-an IPv4 default gateway. Windows Defender Firewall requires elevation to modify
-rules: when bootstrap runs unelevated this script re-launches the PowerShell
-rule update with a UAC prompt and forwards its status. Idempotent: an existing
-matching rule is kept.
+Creates two firewall rules: one for the physical LAN subnet (Public profile)
+and one for the EasyTier virtual subnet (Any profile). Existing rules are
+checked without elevation first; UAC is requested only when a rule is missing
+or out of date, and a single elevation updates all pending rules.
 """
 
 import ctypes
@@ -16,10 +15,11 @@ import sys
 import tempfile
 from pathlib import Path
 
-RULE_NAME = "OpenCode 4096 Public LAN"
 PORT = 4096
+LAN_RULE_NAME = "OpenCode 4096 Public LAN"
+EASYTIER_RULE_NAME = "OpenCode 4096 EasyTier"
 
-DETECT_SCRIPT = """
+DETECT_LAN_SCRIPT = """
 $ErrorActionPreference = 'Stop'
 $connections = @(Get-NetIPConfiguration | Where-Object {
     $_.NetAdapter.Status -eq 'Up' -and
@@ -44,16 +44,37 @@ if (-not $address) {
 } | ConvertTo-Json -Compress
 """
 
-def _ps_script(subnet: ipaddress.IPv4Network) -> str:
-    return f"""param([string]$StatusFile = "")
-
+DETECT_EASYTIER_SCRIPT = """
 $ErrorActionPreference = 'Stop'
-$name = '{RULE_NAME}'
+$adapters = @(Get-NetAdapter | Where-Object {
+    $_.Status -eq 'Up' -and
+    ($_.Name -match '^et_' -or $_.InterfaceDescription -match '^et_')
+} | Sort-Object ifIndex)
+if ($adapters.Count -eq 0) {
+    Write-Error 'No active EasyTier adapter (et_*) found'
+    exit 1
+}
+$adapter = $adapters[0]
+$address = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 `
+    -ErrorAction Stop | Where-Object { $_.IPAddress -notlike '169.254.*' })[0]
+if (-not $address) {
+    Write-Error "EasyTier adapter '$($adapter.Name)' has no usable IPv4 address"
+    exit 1
+}
+[pscustomobject]@{
+    Address = $address.IPAddress
+    PrefixLength = [int]$address.PrefixLength
+} | ConvertTo-Json -Compress
+"""
+
+
+def _check_script(rule_name: str, subnet: ipaddress.IPv4Network, profile: str) -> str:
+    return f"""$ErrorActionPreference = 'Stop'
+$name = '{rule_name}'
 $port = '{PORT}'
 $remoteAddresses = @('{subnet}', '{subnet.network_address}/{subnet.netmask}')
 
 $existing = @(Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)
-
 $upToDate = $false
 if ($existing.Count -eq 1) {{
     $rule = $existing[0]
@@ -64,7 +85,7 @@ if ($existing.Count -eq 1) {{
         "$($rule.Enabled)" -eq 'True' -and
         "$($rule.Direction)" -eq 'Inbound' -and
         "$($rule.Action)" -eq 'Allow' -and
-        "$($rule.Profile)" -eq 'Public' -and
+        "$($rule.Profile)" -eq '{profile}' -and
         "$($portFilter.Protocol)" -eq 'TCP' -and
         @($portFilter.LocalPort).Count -eq 1 -and
         @($portFilter.LocalPort)[0] -eq $port -and
@@ -74,29 +95,48 @@ if ($existing.Count -eq 1) {{
         $remoteAddresses -contains $remote[0]
     )
 }}
+Write-Output $upToDate
+"""
 
-if ($upToDate) {{
-    $status = 'already-configured'
-}} else {{
+
+def _update_script(rules: list[tuple[str, ipaddress.IPv4Network, str]]) -> str:
+    entries = ",\n".join(
+        "    @{{ Name = '{name}'; Profile = '{profile}'; Port = '{port}'; "
+        "Remote = @('{subnet}', '{netmask}') }}".format(
+            name=name,
+            profile=profile,
+            port=PORT,
+            subnet=subnet,
+            netmask=f"{subnet.network_address}/{subnet.netmask}",
+        )
+        for name, subnet, profile in rules
+    )
+    return f"""param([string]$StatusFile = "")
+
+$ErrorActionPreference = 'Stop'
+$rules = @(
+{entries}
+)
+foreach ($item in $rules) {{
+    $existing = @(Get-NetFirewallRule -DisplayName $item.Name -ErrorAction SilentlyContinue)
     foreach ($rule in $existing) {{
         Remove-NetFirewallRule -Name $rule.Name
     }}
     New-NetFirewallRule `
-        -DisplayName $name `
-        -Profile Public `
+        -DisplayName $item.Name `
+        -Profile $item.Profile `
         -Direction Inbound `
         -Action Allow `
         -Protocol TCP `
-        -LocalPort $port `
-        -RemoteAddress ($remoteAddresses[0]) `
+        -LocalPort $item.Port `
+        -RemoteAddress ($item.Remote[0]) `
         -Enabled True | Out-Null
-    $status = 'configured'
 }}
 
 if ($StatusFile) {{
-    Set-Content -Path $StatusFile -Value $status -Encoding ASCII
+    Set-Content -Path $StatusFile -Value 'configured' -Encoding ASCII
 }} else {{
-    Write-Output $status
+    Write-Output 'configured'
 }}
 """
 
@@ -109,80 +149,116 @@ def _ps_quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def detect_lan_subnet() -> ipaddress.IPv4Network:
+def _detect_subnet(script: str, label: str) -> ipaddress.IPv4Network:
     result = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-Command", DETECT_SCRIPT],
+        ["powershell.exe", "-NoProfile", "-Command", script],
         capture_output=True, text=True, check=False,
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or result.stdout.strip()
-                           or "LAN subnet detection failed")
+                           or f"{label} subnet detection failed")
     try:
         payload = json.loads(result.stdout)
         interface = ipaddress.ip_interface(
             f"{payload['Address']}/{payload['PrefixLength']}"
         )
     except (json.JSONDecodeError, KeyError, ValueError) as e:
-        raise RuntimeError(f"unexpected LAN detection output: {result.stdout.strip()}") from e
+        raise RuntimeError(f"unexpected {label} detection output: {result.stdout.strip()}") from e
     if not isinstance(interface, ipaddress.IPv4Interface):
-        raise RuntimeError(f"detected non-IPv4 LAN address: {interface}")
+        raise RuntimeError(f"detected non-IPv4 {label} address: {interface}")
     return interface.network
 
 
-def ensure_firewall_rule(subnet: ipaddress.IPv4Network) -> str:
-    script_text = _ps_script(subnet)
+def detect_lan_subnet() -> ipaddress.IPv4Network:
+    return _detect_subnet(DETECT_LAN_SCRIPT, "LAN")
+
+
+def detect_easytier_subnet() -> ipaddress.IPv4Network:
+    return _detect_subnet(DETECT_EASYTIER_SCRIPT, "EasyTier")
+
+
+def rule_is_up_to_date(
+    rule_name: str, subnet: ipaddress.IPv4Network, profile: str
+) -> bool:
+    with tempfile.TemporaryDirectory() as tmp:
+        script = Path(tmp) / "check-opencode-firewall.ps1"
+        script.write_text(_check_script(rule_name, subnet, profile), encoding="utf-8")
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+             "-File", str(script)],
+            capture_output=True, text=True, check=False,
+        )
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout).strip()
+                           or "firewall rule check failed")
+    return result.stdout.strip().lower() == "true"
+
+
+def apply_firewall_rules(
+    rules: list[tuple[str, ipaddress.IPv4Network, str]]
+) -> None:
+    script_text = _update_script(rules)
     with tempfile.TemporaryDirectory() as tmp:
         script = Path(tmp) / "ensure-opencode-firewall.ps1"
         script.write_text(script_text, encoding="utf-8")
-        if is_admin():
-            result = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                 "-File", str(script)],
-                capture_output=True, text=True, check=False,
-            )
-            if result.returncode != 0:
-                raise RuntimeError((result.stderr or result.stdout).strip()
-                                   or "firewall rule update failed")
-            return result.stdout.strip()
-
         status_file = Path(tmp) / "status.txt"
         arguments = (
             f'-NoProfile -ExecutionPolicy Bypass -File "{script}" '
             f'-StatusFile "{status_file}"'
         )
-        command = (
-            f"$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru "
-            f"-ArgumentList {_ps_quote(arguments)}; exit $p.ExitCode"
-        )
-        print("Requesting administrator privileges to update Windows Firewall "
-              "(click Yes on the UAC prompt)...")
-        result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-             "-Command", command],
-            capture_output=True, text=True, check=False,
-        )
+        if is_admin():
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-File", str(script), "-StatusFile", str(status_file)],
+                capture_output=True, text=True, check=False,
+            )
+        else:
+            command = (
+                f"$p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru "
+                f"-ArgumentList {_ps_quote(arguments)}; exit $p.ExitCode"
+            )
+            print("Requesting administrator privileges to update Windows Firewall "
+                  "(click Yes on the UAC prompt)...")
+            result = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                 "-Command", command],
+                capture_output=True, text=True, check=False,
+            )
         if result.returncode != 0:
             raise RuntimeError((result.stderr or result.stdout).strip()
-                               or "elevated firewall rule update failed")
+                               or "firewall rule update failed")
         if not status_file.is_file():
-            raise RuntimeError("elevated firewall script produced no status")
-        return status_file.read_text(encoding="utf-8").strip()
+            raise RuntimeError("firewall script produced no status")
+        if status_file.read_text(encoding="utf-8").strip() != "configured":
+            raise RuntimeError("unexpected firewall update status")
 
 
 def main() -> int:
     try:
-        subnet = detect_lan_subnet()
-        status = ensure_firewall_rule(subnet)
+        lan_subnet = detect_lan_subnet()
+        easytier_subnet = detect_easytier_subnet()
+        rules = [
+            (LAN_RULE_NAME, lan_subnet, "Public"),
+            (EASYTIER_RULE_NAME, easytier_subnet, "Any"),
+        ]
+        pending = [
+            rule for rule in rules
+            if not rule_is_up_to_date(rule[0], rule[1], rule[2])
+        ]
+        if pending:
+            apply_firewall_rules(pending)
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    if status not in ("configured", "already-configured"):
-        print(f"error: unexpected firewall status: {status}", file=sys.stderr)
-        return 1
-    if status == "configured":
-        print(f"Configured firewall rule '{RULE_NAME}': TCP {PORT} from {subnet} (Public)")
-    else:
-        print(f"Firewall rule '{RULE_NAME}' already configured: TCP {PORT} from {subnet} (Public)")
+
+    for rule_name, subnet, profile in rules:
+        if (rule_name, subnet, profile) in pending:
+            print(f"Configured firewall rule '{rule_name}': "
+                  f"TCP {PORT} from {subnet} ({profile})")
+        else:
+            print(f"Firewall rule '{rule_name}' already configured: "
+                  f"TCP {PORT} from {subnet} ({profile})")
+    status = "configured" if pending else "already-configured"
     print(f"BOOTSTRAP_STATUS={status}")
     return 0
 

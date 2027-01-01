@@ -33,6 +33,7 @@
 - Preserve existing user changes.
 - Do not commit or push unless requested.
 - Obtain authorization before destructive or irreversible operations.
+- Do not run commands or scripts that change the live machine or environment (installs/upgrades, service restarts, global/system config, provisioning, data changes). Write the code/scripts and give the user the exact commands to run; execute them only when explicitly asked.
 
 ## Linux
 - Prefer regular user permissions and user-scoped installations.

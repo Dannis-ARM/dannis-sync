@@ -35,7 +35,7 @@ def test_startup_batch_is_written_once_and_notifies_once(tmp_path, monkeypatch, 
     content = batch.read_text(encoding="utf-8")
     assert "wsl_opencode_boot.py" in content
     assert "--distro-name \"Rocky-9\"" in content
-    assert "OpenCode (WSL) server: http://127.0.0.1:4096" in capsys.readouterr().out
+    assert "OpenCode (WSL) server: http://0.0.0.0:4096" in capsys.readouterr().out
     assert notifications == [1]
 
     assert setup.main(["--distro-name", "Rocky-9"]) == 0
@@ -52,7 +52,7 @@ def test_bootstrap_stream_uses_notice_marker(tmp_path, monkeypatch, capsys):
 
     assert setup.main(["--distro-name", "Rocky-9"]) == 0
     out = capsys.readouterr().out
-    assert "BOOTSTRAP_NOTICE OpenCode (WSL) server: http://127.0.0.1:4096" in out
+    assert "BOOTSTRAP_NOTICE OpenCode (WSL) server: http://0.0.0.0:4096" in out
 
 
 def test_boot_script_retries_then_succeeds(tmp_path, monkeypatch):
