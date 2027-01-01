@@ -176,7 +176,7 @@ def write_server_env(user) -> bool:
 def configure_service(user, env_changed: bool) -> None:
     opencode_bin_dir = user.home / ".opencode" / "bin"
     desired = f"""[Unit]
-Description=OpenCode server on 127.0.0.1:4096
+Description=OpenCode server on 0.0.0.0:4096
 After=network-online.target
 Wants=network-online.target
 
@@ -188,7 +188,7 @@ EnvironmentFile={SERVER_ENV}
 Environment=HOME={user.home}
 Environment=PATH={opencode_bin_dir}:/usr/local/bin:/usr/bin:/bin
 WorkingDirectory={user.home}
-ExecStart={opencode_bin_dir}/opencode serve --hostname 127.0.0.1 --port 4096
+ExecStart={opencode_bin_dir}/opencode serve --hostname 0.0.0.0 --port 4096
 Restart=always
 RestartSec=3
 
@@ -224,8 +224,8 @@ def main() -> int:
     env_changed = write_server_env(user)
     configure_service(user, env_changed)
 
-    log("OpenCode server: http://127.0.0.1:4096")
-    log("OpenCode Desktop: Settings -> Servers -> Add server (URL http://127.0.0.1:4096)")
+    log("OpenCode server: http://0.0.0.0:4096")
+    log("OpenCode Desktop: Settings -> Servers -> Add server (URL http://0.0.0.0:4096)")
     log("OpenCode server password: sudo cat /etc/opencode/server.env")
     log(f"OpenCode setup completed for {user.name}")
     return 0

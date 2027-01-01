@@ -12,6 +12,7 @@ src/wsl/
 ├── set_wsl_default.py            # Set default WSL distro
 ├── rockylinux_init.py            # Idempotent in-distro orchestration; stages assets via tar over stdin (no /mnt)
 ├── setup_wsl_opencode_autostart.py # Startup-folder batch booting WSL for opencode-serve
+├── configure_opencode_firewall.py # Windows Firewall rule allowing TCP 4096 from the detected LAN subnet (Public)
 ├── ios-setup/                    # iOS toolchain setup: Swift/xtool scripts, Containerfile/launcher, verify.py, USB helpers
 └── init-scripts/
     ├── common.py                 # Shared helpers (logging, run/run_user, proxy check, write_if_changed, version matching)
@@ -61,6 +62,10 @@ src/wsl/
    WSL; with `instanceIdleTimeout=-1` in `.wslconfig`, WSL stays running and systemd keeps the
    enabled `opencode-serve` unit on 127.0.0.1:4096 reachable. Removes the legacy VBS wrapper
    and `WSL-OpenCode-Serve` scheduled task, and reports `already-configured` when nothing changed
+7. `configure_opencode_firewall.py`: detects the current LAN subnet from the active
+   physical adapter with an IPv4 default gateway and ensures the Windows Defender Firewall
+   rule `OpenCode 4096 Public LAN` allows inbound TCP 4096 on the Public profile only from
+   that subnet; prompts UAC when not elevated and keeps an existing matching rule
 
 Bootstrap registers the phases above as separate Tasks so each prints its own status and
 duration. Inside `rockylinux_init.py`, phases emit `BOOTSTRAP_STEP_*` markers (when

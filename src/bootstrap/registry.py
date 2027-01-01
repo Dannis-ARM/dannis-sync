@@ -345,6 +345,9 @@ def register_software() -> list[Software]:
     )).add_task(Task(
         name="Configure WSL OpenCode autostart",
         script_path=wsl_dir / "setup_wsl_opencode_autostart.py",
+    )).add_task(Task(
+        name="Allow OpenCode 4096 from LAN in Windows Firewall",
+        script_path=wsl_dir / "configure_opencode_firewall.py",
     ))
 
     # ------------------------------
