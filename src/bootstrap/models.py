@@ -3,7 +3,7 @@ Domain models for the bootstrap system.
 """
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional, List
+from typing import Callable, List, Optional
 
 
 @dataclass
@@ -18,6 +18,7 @@ class Task:
     action: Optional[Callable[[], Optional[str]]] = None
     description: str = ""
     always_run: bool = False
+    resources: tuple[str, ...] = ()
 
     def __post_init__(self):
         if not self.description:
@@ -53,6 +54,7 @@ class Software:
     enabled: bool = True
     pre_check: PreCheck = None
     configuration: bool = False
+    resources: tuple[str, ...] = ()
 
     def add_task(self, task: Task) -> "Software":
         self.tasks.append(task)
@@ -60,5 +62,10 @@ class Software:
 
     def depends_on(self, *software: "Software") -> "Software":
         self.dependencies.extend(s.name for s in software)
+        return self
+
+    def uses(self, *resources: str) -> "Software":
+        """Declare shared resources held for the whole Software run."""
+        self.resources = tuple(dict.fromkeys((*self.resources, *resources)))
         return self
 

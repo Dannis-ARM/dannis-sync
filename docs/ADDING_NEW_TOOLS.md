@@ -51,15 +51,32 @@ python src/run_bootstrap.py
 
 ## Dependency Management
 
-If your tool depends on another tool being installed first:
+Bootstrap runs independent Software concurrently, so ordering must be declared explicitly instead of relying on position in `INSTALL_ORDER`. If your tool depends on another tool being installed first:
 
 ```python
 my_new_tool = Software(
     name="My New Tool",
     description="Depends on Scoop",
-).depends_on("Scoop")  # <-- Add this line
+).depends_on(scoop)  # <-- pass the Software object
  .add_task(Task(...))
 ```
+
+## Shared Resources
+
+If your tool runs a command or mutates state that another component also touches, declare a named resource lock instead of adding a fake dependency. Software-level `resources` are held for the whole component; `Task(resources=(...))` locks only that task.
+
+```python
+my_new_tool = Software(
+    name="My New Tool",
+    resources=("scoop",),  # serialized with other scoop users
+).add_task(Task(
+    name="Request elevation",
+    script_path=...,
+    resources=("uac",),  # task-level lock
+))
+```
+
+Existing lock names: `scoop` (Scoop installs/config), `user-path` (Windows user PATH writes), `agent-config` (`.codex`/agent rule files), `firewall` and `uac` (elevated Windows changes). Do not hold a lock while downloading or doing other slow work unless the shared state truly requires it.
 
 ## Multiple Tasks
 

@@ -51,6 +51,8 @@ python src/run_bootstrap.py --verbose
 > [!NOTE]
 > Bootstrap is fail-soft: a failed component does not abort unrelated installations. Dependents of a failed component are marked `skipped`, and the final summary reports every outcome. The process exits non-zero if anything failed.
 
+Bootstrap runs independent components concurrently on a dependency-aware scheduler (32 workers by default). Components that share mutable state (Scoop, user PATH, agent config files, UAC/firewall) are serialized with named resource locks while unrelated work continues in parallel. Override the worker count with `--jobs N` or `BOOTSTRAP_MAX_WORKERS=N`.
+
 ### Output and statuses
 
 Bootstrap prints each component with its status and duration, plus an **Overall** row:

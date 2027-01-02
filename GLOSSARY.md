@@ -14,7 +14,10 @@ A single installation step that executes a script (`.ps1`, `.bat`, or `.cmd`). A
 A lightweight check that runs in Python **before** spawning any external processes. Returns `True` if the Software is already installed (skip execution), `False` otherwise. Avoids expensive PowerShell startup overhead for already-installed Software.
 
 ### Dependency
-A relationship where one Software requires another Software to be installed first.
+A relationship where one Software requires another Software to be installed first. The scheduler runs independent Software concurrently and only waits on declared dependencies.
+
+### Resource lock
+A named mutex declared on a Software or Task (`scoop`, `user-path`, `agent-config`, `firewall`, `uac`) that serializes components touching the same mutable external state.
 
 ### Bootstrap
 The orchestrator that manages the entire installation flow, respecting dependency order.

@@ -5,6 +5,7 @@ This is where you add new Software!
 """
 import json
 from pathlib import Path
+
 from .models import Software, Task
 from .precheck import (
     check_command,
@@ -53,6 +54,7 @@ def register_software() -> list[Software]:
         name="Scoop",
         description="Windows command-line package manager",
         pre_check=check_command("scoop"),
+        resources=("scoop", "user-path"),
     ).add_task(Task(
         name="Install Scoop",
         command=[
@@ -82,7 +84,8 @@ def register_software() -> list[Software]:
         name="Java",
         description="Java Development Kit",
         pre_check=check_command("java"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install Java",
         script_path=src_dir / "sdk" / "java" / "install_java.py",
     ))
@@ -91,6 +94,7 @@ def register_software() -> list[Software]:
         name="Python (uv)",
         description="Python with uv package manager",
         pre_check=check_command("uv"),
+        resources=("user-path",),
     ).add_task(Task(
         name="Install uv",
         command=[
@@ -103,6 +107,7 @@ def register_software() -> list[Software]:
         name="Node.js (pnpm)",
         description="Node.js with pnpm package manager",
         pre_check=check_command("pnpm"),
+        resources=("user-path",),
     ).add_task(Task(
         name="Install pnpm",
         command=[
@@ -115,6 +120,7 @@ def register_software() -> list[Software]:
         name="Node.js (bun)",
         description="Node.js with Bun runtime",
         pre_check=check_command("bun"),
+        resources=("user-path",),
     ).add_task(Task(
         name="Install Bun",
         command=[
@@ -131,7 +137,8 @@ def register_software() -> list[Software]:
         name="PowerShell",
         description="Latest PowerShell",
         pre_check=check_scoop("pwsh"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install PowerShell",
         script_path=src_dir / "tools" / "pwsh" / "install_pwsh.py",
     ))
@@ -140,7 +147,8 @@ def register_software() -> list[Software]:
         name="GitHub CLI",
         description="GitHub command-line tool",
         pre_check=check_scoop("gh"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install GitHub CLI",
         command=["scoop", "install", "gh"],
     ))
@@ -149,7 +157,8 @@ def register_software() -> list[Software]:
         name="Windows Terminal",
         description="Modern Windows terminal",
         pre_check=check_scoop("windows-terminal"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Ensure extras bucket",
         action=ensure_scoop_bucket("extras"),
     )).add_task(Task(
@@ -161,7 +170,8 @@ def register_software() -> list[Software]:
         name="jq",
         description="Lightweight and flexible command-line JSON processor",
         pre_check=check_command("jq"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install jq",
         command=["scoop", "install", "jq"],
     ))
@@ -175,7 +185,8 @@ def register_software() -> list[Software]:
             if bws_version
             else check_scoop("bitwarden-secrets-manager-cli")
         ),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install Bitwarden Secrets Manager CLI",
         command=[
             "scoop",
@@ -196,6 +207,7 @@ def register_software() -> list[Software]:
     ).add_task(Task(
         name="Install Clash Verge",
         script_path=src_dir / "tools" / "clash-verge" / "install-clash-verge.ps1",
+        resources=("uac",),
     )).add_task(Task(
         name="Configure Clash Verge port",
         script_path=src_dir / "tools" / "clash-verge" / "configure_clash_verge.py",
@@ -210,6 +222,7 @@ def register_software() -> list[Software]:
         name="Claude CLI",
         description="Anthropic Claude Code CLI",
         pre_check=check_command("claude"),
+        resources=("user-path",),
     ).depends_on(jq).add_task(Task(
         name="Install Claude CLI",
         command=[
@@ -287,6 +300,7 @@ def register_software() -> list[Software]:
     )).add_task(Task(
         name="Allow OpenCode 4097 from EasyTier in Windows Firewall",
         script_path=src_dir / "agents" / "opencode" / "configure_opencode_firewall.py",
+        resources=("firewall", "uac"),
     )).add_task(Task(
         name="Configure OpenCode skills",
         script_path=src_dir / "agents" / "opencode" / "setup_opencode_skills.py",
@@ -297,6 +311,7 @@ def register_software() -> list[Software]:
         name="User-Defined Skills",
         configuration=True,
         description="Install user-authored skills for Codex, Claude Code and OpenCode",
+        resources=("agent-config",),
     ).add_task(Task(
         name="Configure user-defined skills",
         script_path=src_dir / "agents" / "skills" / "setup_user_defined_skills.py",
@@ -306,6 +321,7 @@ def register_software() -> list[Software]:
         name="Codex Setup",
         description="Codex CLI, proxy configuration and skills plugins",
         pre_check=check_command("codex"),
+        resources=("agent-config", "user-path"),
     ).add_task(Task(
         name="Set up Codex CLI, proxy and plugins",
         script_path=src_dir / "agents" / "codex" / "setup-codex.ps1",
@@ -315,6 +331,7 @@ def register_software() -> list[Software]:
         name="Agent Rules",
         configuration=True,
         description="Sync global AGENTS.md to Claude Code, OpenCode and Codex",
+        resources=("agent-config",),
     ).add_task(Task(
         name="Sync agent rules",
         script_path=src_dir / "agents" / "copy_agents_to_rules.py",
@@ -355,6 +372,7 @@ def register_software() -> list[Software]:
     )).add_task(Task(
         name="Allow OpenCode 4096 from LAN in Windows Firewall",
         script_path=wsl_dir / "configure_opencode_firewall.py",
+        resources=("firewall", "uac"),
     ))
 
     # ------------------------------

@@ -76,27 +76,37 @@ def _render_skipped(d: dict) -> None:
     console.print(f"  [yellow]⚠ skipped (missing: {', '.join(d['missing'])})[/yellow]")
 
 
+def _component_prefix(d: dict) -> str:
+    """Prefix task/step lines with the component name when run concurrently."""
+    name = d.get("name")
+    return f"[dim][{name}][/dim] " if name else ""
+
+
 EVENT_RENDERERS = {
     "software_start": lambda d: console.print(
         f"[bold cyan][{d['index']}/{d['total']}][/bold cyan] [bold]{d['name']}[/bold]"
     ),
     "task_done": lambda d: console.print(
-        f"  [green]✓[/green] {d['label']} {STATUS_STYLE.get(d.get('status'), '')} "
+        f"  {_component_prefix(d)}[green]✓[/green] {d['label']} "
+        f"{STATUS_STYLE.get(d.get('status'), '')} "
         f"[dim]({format_duration(d['elapsed'])})[/dim]"
     ),
     "task_failed": lambda d: console.print(
-        f"  [red]✗[/red] {d['label']} [dim]({format_duration(d['elapsed'])})[/dim]"
+        f"  {_component_prefix(d)}[red]✗[/red] {d['label']} "
+        f"[dim]({format_duration(d['elapsed'])})[/dim]"
     ),
     "step_start": lambda d: console.print(
-        f"    [cyan]→[/cyan] [dim]{d['label']}[/dim]"
+        f"    {_component_prefix(d)}[cyan]→[/cyan] [dim]{d['label']}[/dim]"
     ),
     "step_done": lambda d: console.print(
-        f"    [green]✓[/green] {d['label']} [dim]({format_duration(d['elapsed'])})[/dim]"
+        f"    {_component_prefix(d)}[green]✓[/green] {d['label']} "
+        f"[dim]({format_duration(d['elapsed'])})[/dim]"
     ),
     "step_failed": lambda d: console.print(
-        f"    [red]✗[/red] {d['label']} [dim]({format_duration(d['elapsed'])})[/dim]"
+        f"    {_component_prefix(d)}[red]✗[/red] {d['label']} "
+        f"[dim]({format_duration(d['elapsed'])})[/dim]"
     ),
-    "notice": lambda d: console.print(f"  [cyan]ℹ[/cyan] {d['label']}"),
+    "notice": lambda d: console.print(f"  {_component_prefix(d)}[cyan]ℹ[/cyan] {d['label']}"),
     "software_already_installed": lambda d: console.print(
         f"  {STATUS_STYLE[d.get('status', 'already-installed')]} "
         f"[dim]({format_duration(d['elapsed'])})[/dim]"
@@ -246,6 +256,8 @@ def main():
     started = time.perf_counter()
     parser = argparse.ArgumentParser(description="Bootstrap development environment")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show debug logs and stream subprocess output")
+    parser.add_argument("-j", "--jobs", type=int, default=None,
+                        help="Maximum concurrent components (default: BOOTSTRAP_MAX_WORKERS or 32)")
     args = parser.parse_args()
 
     setup_logging(args.verbose)
@@ -265,7 +277,7 @@ def main():
     # ------------------------------
     console.rule("Bootstrapping environment")
     from bootstrap.orchestrator import run_bootstrap
-    outcomes = run_bootstrap(on_event=on_event)
+    outcomes = run_bootstrap(on_event=on_event, max_workers=args.jobs)
 
     # ------------------------------
     # Step 2: Deploy utility scripts
