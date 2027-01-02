@@ -159,13 +159,13 @@ Runtime errors are returned as JSON on stdout; no matches exits with status 1.
 - **Git**: [configs/git-configs/.gitconfig](configs/git-configs/.gitconfig) deployed to `~/.config/git-configs/.gitconfig` and included from `~/.gitconfig` by both Windows bootstrap and WSL setup
 - **Unix configs**: [configs/unix-configs/](configs/unix-configs/) for bash, tmux, and vim
 - **Vimium-C**: [configs/vimium-c.conf](configs/vimium-c.conf)
-- **Proxy rules**: [configs/shadowsockets/](configs/shadowsockets/) for Shadowrocket/Clash routing policies
+- **Proxy configs**: maintained in the separate private `dannis-proxy-configs` repository
 
 ## Project Structure
 
 ```text
 dannis-sync/
-├── configs/              # Shared Git, Unix, Vimium-C, and proxy configs
+├── configs/              # Shared Git, Unix, and Vimium-C configs
 ├── docs/                 # Architecture, ADRs, and contributor docs
 ├── src/
 │   ├── agents/           # Claude, Codex, OpenCode, and user-defined skills

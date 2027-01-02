@@ -1,5 +1,0 @@
-#!name=Personal Routing Overrides
-#!desc=Custom direct routing rules
-[Rule]
-DOMAIN-SUFFIX,goldmanschachs.cn,DIRECT
-DOMAIN-SUFFIX,bilibili.com,DIRECT
