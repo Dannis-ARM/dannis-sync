@@ -11,7 +11,8 @@ Personal Windows development environment bootstrap, configuration sync, and WSL 
 | **Bootstrap** | Dependency-aware, idempotent, fail-soft installation of all Windows components |
 | **SDKs & tools** | Java, Python (`uv`), Node.js (`pnpm`, `bun`), PowerShell, Scoop, GitHub CLI, Windows Terminal, `jq`, Bitwarden Secrets Manager CLI, Clash Verge |
 | **Agents** | Claude Code, CC Switch, OpenCode (desktop, CLI, config, proxy, autostart, skills), Codex CLI + desktop proxy, user-defined skills |
-| **WSL** | Rocky Linux 9 provisioning, mirrored networking, GitHub CLI, OpenCode background service, xtool/Podman setup |
+| **WSL** | Rocky Linux 9 provisioning, mirrored networking, GitHub CLI, uv, OpenCode background service |
+| **iOS toolchain** | Swift via swiftly and xtool AppImage in a rootless Podman container, optional USB device passthrough |
 | **VSCode sync** | Symlinks `settings.json` and `keybindings.json` from the repository, backing up existing files |
 | **Utilities** | Proxy toggle, Windows PATH, startup folder, scheduled tasks, ZIP hasher, `bwsw` secret lookup |
 | **Configs** | Shared Git config, Unix shell configs, Vimium-C config, proxy routing rules |
@@ -132,7 +133,7 @@ Provisioning is part of bootstrap (`WSL Rocky 9`) and can also be run manually:
 python src/wsl/setup_wsl.py
 ```
 
-The setup verifies Windows/WSL prerequisites, configures `.wslconfig` for mirrored networking and memory sizing, imports the Rocky Linux 9 image, configures the default user, installs packages and OpenCode (including the Matt Pocock and user-defined skills), and deploys xtool via Podman.
+The setup verifies Windows/WSL prerequisites, configures `.wslconfig` for mirrored networking and memory sizing, imports the Rocky Linux 9 image, configures the default user, installs packages, uv, and OpenCode (including the Matt Pocock and user-defined skills), installs Swift via swiftly, and deploys xtool via Podman. In-distro steps run in a single WSL invocation and execute concurrently within dependency stages.
 
 See [docs/wsl-setup.md](docs/wsl-setup.md) for architecture and [src/wsl/ios-setup/README.md](src/wsl/ios-setup/README.md) for xtool/Podman and optional USB device setup.
 
@@ -177,6 +178,7 @@ dannis-sync/
 │   ├── tools/            # PowerShell, Git, Scoop, Clash Verge, SQLite, dev mode
 │   ├── utils/            # CLI utilities installed to ~/.bin
 │   ├── wsl/              # Rocky Linux 9 WSL provisioning
+│   │   ├── init-scripts/ # In-distro Python provisioning and verification scripts
 │   │   └── ios-setup/    # Swift/xtool setup scripts, Containerfile/launcher, verify and USB helpers
 │   ├── run_bootstrap.py  # Windows bootstrap entry point
 │   └── versions.json     # Pinned versions and proxy settings
@@ -187,7 +189,7 @@ dannis-sync/
 
 ## Version Pinning
 
-[src/versions.json](src/versions.json) pins versions for tools installed outside Scoop, including `pwsh`, `skills`, `opencode-cli`, `clash-verge`, `bws`, and `xtool`. It also declares the Scoop app manifest (`gh`, `windows-terminal`, `jq`) and `proxy_ports` (default `7890`). Tools not listed there install from their official latest release or Scoop.
+[src/versions.json](src/versions.json) pins versions for tools installed outside Scoop, including `cc-switch`, `pwsh`, `skills`, `opencode-cli`, `swift`, `xtool`, `clash-verge`, `bws`, and `uv`. It also declares the Scoop app manifest (`gh`, `windows-terminal`, `jq`) and `proxy_ports` (default `7890`). Tools not listed there install from their official latest release or Scoop.
 
 ## Development
 
