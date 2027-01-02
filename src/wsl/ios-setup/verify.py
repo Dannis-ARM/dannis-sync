@@ -1,30 +1,48 @@
 #!/usr/bin/env python3
-"""Verify the provisioned iOS toolchain using command exit codes."""
+"""Verify the provisioned iOS toolchain using structured state and exit codes."""
 
+import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from common import die, run, version_matches
+from common import die, run
 
 SWIFT_VERSION = os.environ["SWIFT_VERSION"]
 XTOOL_VERSION = os.environ["XTOOL_VERSION"]
 
 
 def check_swift_version() -> bool:
-    binary = Path.home() / ".local" / "share" / "swiftly" / "bin" / "swift"
-    if not binary.is_file():
+    swiftly_dir = Path.home() / ".local" / "share" / "swiftly"
+    binary = swiftly_dir / "bin" / "swift"
+    toolchain = swiftly_dir / "toolchains" / SWIFT_VERSION
+    if not (binary.is_file() and toolchain.is_dir()):
         return False
-    result = run([str(binary), "--version"], capture=True, check=False, cwd=Path.home())
-    return result.returncode == 0 and f"Swift version {SWIFT_VERSION} " in (result.stdout or "")
+    try:
+        config = json.loads((swiftly_dir / "config.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return isinstance(config, dict) and config.get("inUse") == SWIFT_VERSION
 
 
 def check_xtool_version() -> bool:
+    version = XTOOL_VERSION.lstrip("v")
     binary = Path.home() / ".local" / "bin" / "xtool"
-    if not binary.is_file():
+    if not binary.is_file() or not os.access(binary, os.X_OK):
         return False
-    result = run([str(binary), "--version"], capture=True, check=False, cwd=Path.home())
-    return result.returncode == 0 and version_matches(result.stdout or "", XTOOL_VERSION)
+    data_dir = Path.home() / ".local" / "share" / "xtool"
+    version_file = data_dir / "xtool.version"
+    appimage = data_dir / "xtool.AppImage"
+    try:
+        installed = version_file.read_text(encoding="utf-8").strip()
+        launcher = binary.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    image = f"localhost/xtool:{version}"
+    if installed != version or not appimage.is_file() or f"IMAGE={image}" not in launcher:
+        return False
+    return run(["podman", "image", "exists", image], check=False).returncode == 0
 
 
 CHECKS = [
@@ -34,10 +52,12 @@ CHECKS = [
 
 
 def main() -> int:
-    for name, check in CHECKS:
-        if not check():
-            die(f"verification '{name}' failed")
-        print(f"event=verified check={name}")
+    with ThreadPoolExecutor(max_workers=len(CHECKS)) as executor:
+        futures = [(name, executor.submit(check)) for name, check in CHECKS]
+        for name, future in futures:
+            if not future.result():
+                die(f"verification '{name}' failed")
+            print(f"event=verified check={name}")
     return 0
 
 

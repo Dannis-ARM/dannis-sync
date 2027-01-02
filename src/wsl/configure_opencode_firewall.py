@@ -2,9 +2,10 @@
 """Allow inbound WSL OpenCode server (TCP 4096) from LAN and EasyTier.
 
 Creates two firewall rules: one for the physical LAN subnet (Public profile)
-and one for the EasyTier virtual subnet (Any profile). Existing rules are
-checked without elevation first; UAC is requested only when a rule is missing
-or out of date, and a single elevation updates all pending rules.
+and one for the EasyTier virtual subnet (Any profile). Subnet detection runs
+in a single PowerShell invocation, while existing rules are inspected in the
+Windows Firewall registry. UAC is requested only when a rule is missing or out
+of date, and a single elevation updates all pending rules.
 """
 
 import ctypes
@@ -13,89 +14,108 @@ import json
 import subprocess
 import sys
 import tempfile
+import winreg
 from pathlib import Path
 
 PORT = 4096
 LAN_RULE_NAME = "OpenCode 4096 Public LAN"
 EASYTIER_RULE_NAME = "OpenCode 4096 EasyTier"
+FIREWALL_RULES_REG = (
+    r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules"
+)
 
-DETECT_LAN_SCRIPT = """
+DETECT_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
-$connections = @(Get-NetIPConfiguration | Where-Object {
-    $_.NetAdapter.Status -eq 'Up' -and
-    $_.NetAdapter.HardwareInterface -and
-    @($_.IPv4DefaultGateway | Where-Object { $_.NextHop }).Count -gt 0
-} | Sort-Object { $_.NetAdapter.ifIndex })
-if ($connections.Count -eq 0) {
-    Write-Error 'No active physical adapter with an IPv4 default gateway found'
-    exit 1
+
+function Get-LanPayload {
+    $routes = @(Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue |
+        Where-Object { $_.NextHop -and $_.NextHop -ne '0.0.0.0' })
+    $routeIndexes = @($routes | ForEach-Object { [int]$_.ifIndex })
+    $adapters = @(Get-NetAdapter -ErrorAction Stop | Where-Object {
+        $_.Status -eq 'Up' -and
+        $_.HardwareInterface -and
+        $routeIndexes -contains [int]$_.ifIndex
+    } | Sort-Object ifIndex)
+    if ($adapters.Count -eq 0) {
+        Write-Error 'No active physical adapter with an IPv4 default gateway found'
+        exit 1
+    }
+    $adapter = $adapters[0]
+    $address = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 `
+        -ErrorAction Stop | Where-Object { $_.IPAddress -notlike '169.254.*' })[0]
+    if (-not $address) {
+        Write-Error "Adapter '$($adapter.Name)' has no usable IPv4 address"
+        exit 1
+    }
+    [pscustomobject]@{
+        Address = $address.IPAddress
+        PrefixLength = [int]$address.PrefixLength
+    }
 }
-$connection = $connections[0]
-$address = @($connection.IPv4Address | Where-Object {
-    $_.IPAddress -notlike '169.254.*'
-})[0]
-if (-not $address) {
-    Write-Error "Adapter '$($connection.InterfaceAlias)' has no usable IPv4 address"
-    exit 1
+
+function Get-EasyTierPayload {
+    $adapters = @(Get-NetAdapter | Where-Object {
+        $_.Status -eq 'Up' -and
+        ($_.Name -match '^et_' -or $_.InterfaceDescription -match '^et_')
+    } | Sort-Object ifIndex)
+    if ($adapters.Count -eq 0) {
+        Write-Error 'No active EasyTier adapter (et_*) found'
+        exit 1
+    }
+    $adapter = $adapters[0]
+    $address = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 `
+        -ErrorAction Stop | Where-Object { $_.IPAddress -notlike '169.254.*' })[0]
+    if (-not $address) {
+        Write-Error "EasyTier adapter '$($adapter.Name)' has no usable IPv4 address"
+        exit 1
+    }
+    [pscustomobject]@{
+        Address = $address.IPAddress
+        PrefixLength = [int]$address.PrefixLength
+    }
 }
+
+function Get-SubnetStrings {
+    param($Payload)
+    $bytes = ([System.Net.IPAddress]::Parse($Payload.Address)).GetAddressBytes()
+    $prefix = [int]$Payload.PrefixLength
+    $maskBytes = New-Object byte[] 4
+    $remaining = $prefix
+    for ($i = 0; $i -lt 4; $i++) {
+        if ($remaining -ge 8) {
+            $maskBytes[$i] = 255
+            $remaining -= 8
+        } elseif ($remaining -gt 0) {
+            $maskBytes[$i] = [byte](256 - [math]::Pow(2, 8 - $remaining))
+            $remaining = 0
+        } else {
+            $maskBytes[$i] = 0
+        }
+    }
+    $networkBytes = New-Object byte[] 4
+    for ($i = 0; $i -lt 4; $i++) {
+        $networkBytes[$i] = [byte]($bytes[$i] -band $maskBytes[$i])
+    }
+    $network = [System.Net.IPAddress]::new([byte[]]$networkBytes).ToString()
+    $mask = [System.Net.IPAddress]::new([byte[]]$maskBytes).ToString()
+    [pscustomobject]@{
+        Cidr = "$network/$prefix"
+        Netmask = "$network/$mask"
+    }
+}
+
+$lan = Get-SubnetStrings (Get-LanPayload)
+$easytier = Get-SubnetStrings (Get-EasyTierPayload)
 [pscustomobject]@{
-    Address = $address.IPAddress
-    PrefixLength = [int]$address.PrefixLength
-} | ConvertTo-Json -Compress
-"""
-
-DETECT_EASYTIER_SCRIPT = """
-$ErrorActionPreference = 'Stop'
-$adapters = @(Get-NetAdapter | Where-Object {
-    $_.Status -eq 'Up' -and
-    ($_.Name -match '^et_' -or $_.InterfaceDescription -match '^et_')
-} | Sort-Object ifIndex)
-if ($adapters.Count -eq 0) {
-    Write-Error 'No active EasyTier adapter (et_*) found'
-    exit 1
-}
-$adapter = $adapters[0]
-$address = @(Get-NetIPAddress -InterfaceIndex $adapter.ifIndex -AddressFamily IPv4 `
-    -ErrorAction Stop | Where-Object { $_.IPAddress -notlike '169.254.*' })[0]
-if (-not $address) {
-    Write-Error "EasyTier adapter '$($adapter.Name)' has no usable IPv4 address"
-    exit 1
-}
-[pscustomobject]@{
-    Address = $address.IPAddress
-    PrefixLength = [int]$address.PrefixLength
-} | ConvertTo-Json -Compress
-"""
-
-
-def _check_script(rule_name: str, subnet: ipaddress.IPv4Network, profile: str) -> str:
-    return f"""$ErrorActionPreference = 'Stop'
-$name = '{rule_name}'
-$port = '{PORT}'
-$remoteAddresses = @('{subnet}', '{subnet.network_address}/{subnet.netmask}')
-
-$existing = @(Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)
-$upToDate = $false
-if ($existing.Count -eq 1) {{
-    $rule = $existing[0]
-    $portFilter = Get-NetFirewallPortFilter -AssociatedNetFirewallRule $rule
-    $addressFilter = Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $rule
-    $remote = @($addressFilter.RemoteAddress)
-    $upToDate = (
-        "$($rule.Enabled)" -eq 'True' -and
-        "$($rule.Direction)" -eq 'Inbound' -and
-        "$($rule.Action)" -eq 'Allow' -and
-        "$($rule.Profile)" -eq '{profile}' -and
-        "$($portFilter.Protocol)" -eq 'TCP' -and
-        @($portFilter.LocalPort).Count -eq 1 -and
-        @($portFilter.LocalPort)[0] -eq $port -and
-        @($addressFilter.LocalAddress).Count -eq 1 -and
-        @($addressFilter.LocalAddress)[0] -eq 'Any' -and
-        $remote.Count -eq 1 -and
-        $remoteAddresses -contains $remote[0]
-    )
-}}
-Write-Output $upToDate
+    lan = [pscustomobject]@{
+        cidr = $lan.Cidr
+        netmask = $lan.Netmask
+    }
+    easytier = [pscustomobject]@{
+        cidr = $easytier.Cidr
+        netmask = $easytier.Netmask
+    }
+} | ConvertTo-Json -Depth 4 -Compress
 """
 
 
@@ -149,40 +169,10 @@ def _ps_quote(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def _detect_subnet(script: str, label: str) -> ipaddress.IPv4Network:
-    result = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-Command", script],
-        capture_output=True, text=True, check=False,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or result.stdout.strip()
-                           or f"{label} subnet detection failed")
-    try:
-        payload = json.loads(result.stdout)
-        interface = ipaddress.ip_interface(
-            f"{payload['Address']}/{payload['PrefixLength']}"
-        )
-    except (json.JSONDecodeError, KeyError, ValueError) as e:
-        raise RuntimeError(f"unexpected {label} detection output: {result.stdout.strip()}") from e
-    if not isinstance(interface, ipaddress.IPv4Interface):
-        raise RuntimeError(f"detected non-IPv4 {label} address: {interface}")
-    return interface.network
-
-
-def detect_lan_subnet() -> ipaddress.IPv4Network:
-    return _detect_subnet(DETECT_LAN_SCRIPT, "LAN")
-
-
-def detect_easytier_subnet() -> ipaddress.IPv4Network:
-    return _detect_subnet(DETECT_EASYTIER_SCRIPT, "EasyTier")
-
-
-def rule_is_up_to_date(
-    rule_name: str, subnet: ipaddress.IPv4Network, profile: str
-) -> bool:
+def _run_detect_script() -> dict:
     with tempfile.TemporaryDirectory() as tmp:
-        script = Path(tmp) / "check-opencode-firewall.ps1"
-        script.write_text(_check_script(rule_name, subnet, profile), encoding="utf-8")
+        script = Path(tmp) / "detect-opencode-subnets.ps1"
+        script.write_text(DETECT_SCRIPT, encoding="utf-8")
         result = subprocess.run(
             ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
              "-File", str(script)],
@@ -190,8 +180,84 @@ def rule_is_up_to_date(
         )
     if result.returncode != 0:
         raise RuntimeError((result.stderr or result.stdout).strip()
-                           or "firewall rule check failed")
-    return result.stdout.strip().lower() == "true"
+                           or "firewall subnet detection failed")
+    try:
+        payload = json.loads(result.stdout)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(
+            f"unexpected firewall detection output: {result.stdout.strip()}"
+        ) from e
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"unexpected firewall detection output: {result.stdout.strip()}")
+    return payload
+
+
+def _parse_subnet(payload: dict, key: str) -> ipaddress.IPv4Network:
+    entry = payload.get(key)
+    if not isinstance(entry, dict):
+        raise RuntimeError(f"missing {key} subnet in detection output")
+    try:
+        subnet = ipaddress.IPv4Network(entry["cidr"], strict=False)
+    except (KeyError, TypeError, ValueError) as e:
+        raise RuntimeError(f"invalid {key} subnet: {entry}") from e
+    return subnet
+
+
+def _iter_firewall_rules() -> list[dict[str, str]]:
+    rules = []
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, FIREWALL_RULES_REG) as key:
+            index = 0
+            while True:
+                try:
+                    _name, value, _typ = winreg.EnumValue(key, index)
+                except OSError:
+                    break
+                index += 1
+                if not isinstance(value, str):
+                    continue
+                fields = {}
+                for part in value.split("|"):
+                    if "=" in part:
+                        field, field_value = part.split("=", 1)
+                        fields[field] = field_value
+                rules.append(fields)
+    except OSError as e:
+        raise RuntimeError(f"cannot read Windows Firewall rules: {e}") from e
+    return rules
+
+
+def rule_is_up_to_date(
+    rule_name: str, subnet: ipaddress.IPv4Network, profile: str
+) -> bool:
+    matches = [rule for rule in _iter_firewall_rules()
+               if rule.get("Name") == rule_name]
+    if len(matches) != 1:
+        return False
+    fields = matches[0]
+    if fields.get("Action") != "Allow":
+        return False
+    if fields.get("Active", "").upper() != "TRUE":
+        return False
+    if fields.get("Dir") != "In":
+        return False
+    if fields.get("Protocol") != "6":
+        return False
+    if fields.get("LPort") != str(PORT):
+        return False
+    if fields.get("Profile", "Any") != profile:
+        return False
+    for key in ("LA4", "LA6", "LocalAddress"):
+        if fields.get(key) not in (None, "", "Any", "*"):
+            return False
+    remote_keys = [key for key in fields if key.startswith("RA")]
+    if len(remote_keys) != 1:
+        return False
+    try:
+        actual_subnet = ipaddress.IPv4Network(fields[remote_keys[0]], strict=False)
+    except ValueError:
+        return False
+    return actual_subnet == subnet
 
 
 def apply_firewall_rules(
@@ -235,16 +301,14 @@ def apply_firewall_rules(
 
 def main() -> int:
     try:
-        lan_subnet = detect_lan_subnet()
-        easytier_subnet = detect_easytier_subnet()
+        status = _run_detect_script()
+        lan_subnet = _parse_subnet(status, "lan")
+        easytier_subnet = _parse_subnet(status, "easytier")
         rules = [
             (LAN_RULE_NAME, lan_subnet, "Public"),
             (EASYTIER_RULE_NAME, easytier_subnet, "Any"),
         ]
-        pending = [
-            rule for rule in rules
-            if not rule_is_up_to_date(rule[0], rule[1], rule[2])
-        ]
+        pending = [rule for rule in rules if not rule_is_up_to_date(*rule)]
         if pending:
             apply_firewall_rules(pending)
     except RuntimeError as e:

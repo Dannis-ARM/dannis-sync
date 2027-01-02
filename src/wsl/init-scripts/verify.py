@@ -4,6 +4,7 @@
 import os
 import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from common import die, ensure_proxy, run, version_matches
@@ -78,6 +79,14 @@ def check_uv_version() -> bool:
 
 def check_npm_prefix() -> bool:
     expected = str(Path.home() / ".local")
+    npmrc = Path.home() / ".npmrc"
+    if npmrc.is_file():
+        try:
+            lines = npmrc.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        if any(line.replace(" ", "") == f"prefix={expected}" for line in lines):
+            return True
     result = run(["npm", "config", "get", "prefix"], capture=True, check=False)
     return result.returncode == 0 and (result.stdout or "").strip() == expected
 
@@ -89,12 +98,12 @@ def check_gh() -> bool:
 
 
 def check_podman_rootless_bind() -> bool:
-    ensure_proxy()
-    result = run(
-        ["podman", "run", "--rm", "-v", "/etc/hostname:/data/hostname:ro",
-         "alpine", "cat", "/data/hostname"],
-        capture=True, check=False,
-    )
+    args = ["podman", "run", "--rm", "-v", "/etc/hostname:/data/hostname:ro",
+            "alpine", "cat", "/data/hostname"]
+    result = run([*args[:2], "--pull=never", *args[2:]], capture=True, check=False)
+    if result.returncode != 0:
+        ensure_proxy()
+        result = run(args, capture=True, check=False)
     if result.returncode != 0:
         return False
     mounted = (result.stdout or "").strip().splitlines()
@@ -121,10 +130,12 @@ CHECKS = [
 
 
 def main() -> int:
-    for name, check in CHECKS:
-        if not check():
-            die(f"verification '{name}' failed")
-        print(f"event=verified check={name}")
+    with ThreadPoolExecutor(max_workers=len(CHECKS)) as executor:
+        futures = [(name, executor.submit(check)) for name, check in CHECKS]
+        for name, future in futures:
+            if not future.result():
+                die(f"verification '{name}' failed")
+            print(f"event=verified check={name}")
     return 0
 
 

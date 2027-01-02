@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import json
 import os
 import shlex
 import subprocess
@@ -9,6 +10,7 @@ import sys
 import tarfile
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -194,30 +196,37 @@ def wait_for_systemd(distro: str) -> None:
 def verify_all(distro: str, user: str, stage_dir: str, opencode_version: str,
                skills_version: str, uv_version: str, swift_version: str,
                xtool_version: str) -> None:
-    default_user = run(
-        ["wsl", "-d", distro, "--", "bash", "-c",
-         f'test "$(whoami)" = {shlex.quote(user)}'],
-        check=False,
-    )
-    if default_user.returncode != 0:
-        sys.exit(f"Error: default user verification failed (expected {user!r})")
-    print(f"event=verified check=default_user value={user}")
+    def check_default_user() -> None:
+        default_user = run(
+            ["wsl", "-d", distro, "--", "bash", "-c",
+             f'test "$(whoami)" = {shlex.quote(user)}'],
+            check=False,
+        )
+        if default_user.returncode != 0:
+            sys.exit(f"Error: default user verification failed (expected {user!r})")
+        print(f"event=verified check=default_user value={user}", flush=True)
 
-    run_wsl_script(
-        distro, stage_dir, "init-scripts/verify.py", target_user=user, run_as=user,
-        env_vars={
-            "OPENCODE_CLI_VERSION": opencode_version.lstrip("v"),
-            "SKILLS_VERSION": skills_version.lstrip("v"),
-            "UV_VERSION": uv_version.lstrip("v"),
-        },
-    )
-    run_wsl_script(
-        distro, stage_dir, "ios-setup/verify.py", target_user=user, run_as=user,
-        env_vars={
-            "SWIFT_VERSION": swift_version.lstrip("v"),
-            "XTOOL_VERSION": xtool_version.lstrip("v"),
-        },
-    )
+    def run_verify(script: str, env_vars: dict[str, str]) -> None:
+        run_wsl_script(
+            distro, stage_dir, script, target_user=user, run_as=user,
+            env_vars=env_vars,
+        )
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        futures = [
+            executor.submit(check_default_user),
+            executor.submit(run_verify, "init-scripts/verify.py", {
+                "OPENCODE_CLI_VERSION": opencode_version.lstrip("v"),
+                "SKILLS_VERSION": skills_version.lstrip("v"),
+                "UV_VERSION": uv_version.lstrip("v"),
+            }),
+            executor.submit(run_verify, "ios-setup/verify.py", {
+                "SWIFT_VERSION": swift_version.lstrip("v"),
+                "XTOOL_VERSION": xtool_version.lstrip("v"),
+            }),
+        ]
+        for future in futures:
+            future.result()
 
 
 def main() -> None:
@@ -270,66 +279,70 @@ def main() -> None:
             if changed:
                 print("event=wsl_terminate reason=wsl_conf_changed")
                 run(["wsl", "-t", args.distro])
-            wait_for_systemd(args.distro)
+                wait_for_systemd(args.distro)
 
-        # 3. clashon/clashoff (mirrored only)
-        with step("Configure clash proxy"):
-            run_wsl_script(args.distro, stage_dir, "init-scripts/setup_clash.py",
-                           target_user=args.user)
-
-        # 4. Packages + system services (crond, podman shared mount, user linger)
-        with step("Install packages"):
-            run_wsl_script(args.distro, stage_dir, "init-scripts/install_with_proxy.py",
-                           target_user=args.user)
-
-        # 4b. uv (pinned official installer, user-local)
-        with step("Install uv"):
-            run_wsl_script(
-                args.distro, stage_dir, "init-scripts/install_uv.py",
-                target_user=args.user,
-                env_vars={"UV_VERSION": uv_version},
-            )
-
-        # 5. Dotfiles (repo is source of truth)
-        with step("Deploy dotfiles"):
-            run_wsl_script(args.distro, stage_dir, "init-scripts/setup_dotfiles.py",
-                           target_user=args.user)
-
-        # 6. OpenCode (CLI, bws/bwsw, password, systemd service)
-        with step("Install OpenCode"):
-            run_wsl_script(
-                args.distro, stage_dir, "init-scripts/install_opencode.py",
-                target_user=args.user,
-                env_vars={
-                    "OPENCODE_CLI_VERSION": opencode_version,
-                    "BWS_VERSION": bws_version,
-                    "BWS_ACCESS_TOKEN": os.environ.get("BWS_ACCESS_TOKEN", ""),
+        # 3-8. Run all remaining in-distro steps in a single WSL invocation.
+        spec = {
+            "stage_dir": stage_dir,
+            "target_user": args.user,
+            "emit_steps": BOOTSTRAP_STREAM,
+            "steps": [
+                {
+                    "label": "Configure clash proxy",
+                    "script": "init-scripts/setup_clash.py",
+                    "stage": 0,
                 },
-            )
-
-        # 6b. OpenCode config + skills CLI
-        with step("Configure OpenCode and skills"):
-            run_wsl_script(
-                args.distro, stage_dir, "init-scripts/setup_opencode_config.py",
-                target_user=args.user,
-                env_vars={"SKILLS_VERSION": skills_version},
-            )
-
-        # 7. Swift 6.4 toolchain (swiftly + UBI9 build, all via clashon)
-        with step("Install Swift"):
-            run_wsl_script(
-                args.distro, stage_dir, "ios-setup/install_swift.py",
-                target_user=args.user,
-                env_vars={"SWIFT_VERSION": swift_version},
-            )
-
-        # 8. xtool (AppImage + Podman image + launcher, all via clashon)
-        with step("Install xtool"):
-            run_wsl_script(
-                args.distro, stage_dir, "ios-setup/install_xtool.py",
-                target_user=args.user,
-                env_vars={"XTOOL_VERSION": xtool_version},
-            )
+                {
+                    "label": "Install packages",
+                    "script": "init-scripts/install_with_proxy.py",
+                    "stage": 1,
+                },
+                {
+                    "label": "Install uv",
+                    "script": "init-scripts/install_uv.py",
+                    "stage": 2,
+                    "env": {"UV_VERSION": uv_version},
+                },
+                {
+                    "label": "Deploy dotfiles",
+                    "script": "init-scripts/setup_dotfiles.py",
+                    "stage": 3,
+                },
+                {
+                    "label": "Install OpenCode",
+                    "script": "init-scripts/install_opencode.py",
+                    "stage": 2,
+                    "env": {
+                        "OPENCODE_CLI_VERSION": opencode_version,
+                        "BWS_VERSION": bws_version,
+                        "BWS_ACCESS_TOKEN": os.environ.get("BWS_ACCESS_TOKEN", ""),
+                    },
+                },
+                {
+                    "label": "Configure OpenCode and skills",
+                    "script": "init-scripts/setup_opencode_config.py",
+                    "stage": 2,
+                    "env": {"SKILLS_VERSION": skills_version},
+                },
+                {
+                    "label": "Install Swift",
+                    "script": "ios-setup/install_swift.py",
+                    "stage": 2,
+                    "env": {"SWIFT_VERSION": swift_version},
+                },
+                {
+                    "label": "Install xtool",
+                    "script": "ios-setup/install_xtool.py",
+                    "stage": 2,
+                    "env": {"XTOOL_VERSION": xtool_version},
+                },
+            ],
+        }
+        wsl_bash(
+            args.distro, "root",
+            f"python3 {shlex.quote(stage_dir)}/init-scripts/run_init_steps.py",
+            input_bytes=json.dumps(spec).encode("utf-8"),
+        )
 
         # 9. Verify
         with step("Verify WSL setup"):

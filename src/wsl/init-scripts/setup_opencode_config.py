@@ -153,10 +153,9 @@ def main() -> int:
         ensure_proxy()
         log(f"Installing skills CLI {expected}...")
         run(["npm", "install", "-g", f"skills@{expected}"])
-
-    current = skills_version()
-    if current != expected.lstrip("v"):
-        die(f"skills CLI version mismatch (expected {expected}, got '{current}')")
+        current = skills_version()
+        if current != expected.lstrip("v"):
+            die(f"skills CLI version mismatch (expected {expected}, got '{current}')")
     log(f"skills CLI verified: {current}")
 
     install_skills(user)

@@ -6,10 +6,10 @@ import sys
 from wsl_common import DEFAULT_DISTRO, default_distro, run
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Set the default WSL distro.")
     parser.add_argument("--distro-name", default=DEFAULT_DISTRO)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     print(f"event=wsl_set_default_start distro={args.distro_name}")
     try:

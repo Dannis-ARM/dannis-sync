@@ -4,7 +4,8 @@
 Runs under pythonw.exe at Windows logon. The Bitwarden secret is the source of
 truth: it is fetched with bwsw, then written into OpenCode's service.json
 together with hostname/port because the service does not support file
-indirection for the password.
+indirection for the password. When the local config already matches and the
+service is healthy, the fetch is skipped unless --sync-secret is given.
 """
 import argparse
 import base64
@@ -187,12 +188,28 @@ def main(argv=None) -> int:
         action="store_true",
         help="Fetch the secret and report config changes without writing or restarting",
     )
+    parser.add_argument(
+        "--sync-secret",
+        action="store_true",
+        help="Always fetch the password from Bitwarden before checking config",
+    )
     args = parser.parse_args(argv)
 
     path = service_config_path()
     try:
-        password = fetch_password()
         current = load_config(path)
+        stored = current.get("password")
+        if (
+            not args.dry_run
+            and not args.sync_secret
+            and isinstance(stored, str)
+            and stored
+            and desired_config(current, stored) == current
+            and is_healthy(stored)
+        ):
+            password = stored
+        else:
+            password = fetch_password()
     except RuntimeError as e:
         emit(str(e), error=True)
         return 1

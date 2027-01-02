@@ -128,6 +128,48 @@ def test_apply_unchanged_and_healthy_is_noop(tmp_path, monkeypatch, capsys):
     assert "BOOTSTRAP_STATUS=already-configured" in capsys.readouterr().out
 
 
+def test_healthy_config_skips_secret_fetch(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "service.json"
+    path.write_text(json.dumps({
+        "hostname": "0.0.0.0", "port": 4097, "password": "stored-secret",
+    }), encoding="utf-8")
+    monkeypatch.setattr(service, "service_config_path", lambda: path)
+    monkeypatch.setattr(
+        service, "fetch_password",
+        lambda: (_ for _ in ()).throw(AssertionError("secret fetch should be skipped")),
+    )
+    monkeypatch.setattr(service, "is_healthy", lambda password: True)
+    calls = []
+    monkeypatch.setattr(
+        service, "ensure_service",
+        lambda password, changed: calls.append((password, changed)) or True,
+    )
+
+    assert service.main([]) == 0
+    assert calls == [("stored-secret", False)]
+    assert "BOOTSTRAP_STATUS=already-configured" in capsys.readouterr().out
+
+
+def test_sync_secret_flag_fetches_even_when_healthy(tmp_path, monkeypatch, capsys):
+    path = tmp_path / "service.json"
+    path.write_text(json.dumps({
+        "hostname": "0.0.0.0", "port": 4097, "password": "stored-secret",
+    }), encoding="utf-8")
+    monkeypatch.setattr(service, "service_config_path", lambda: path)
+    monkeypatch.setattr(service, "fetch_password", lambda: "new-secret")
+    monkeypatch.setattr(service, "is_healthy", lambda password: True)
+    calls = []
+    monkeypatch.setattr(
+        service, "ensure_service",
+        lambda password, changed: calls.append((password, changed)) or True,
+    )
+
+    assert service.main(["--sync-secret"]) == 0
+    assert calls == [("new-secret", True)]
+    assert json.loads(path.read_text(encoding="utf-8"))["password"] == "new-secret"
+    assert "BOOTSTRAP_STATUS=configured" in capsys.readouterr().out
+
+
 def test_setup_writes_batch_and_removes_legacy_shortcut(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("APPDATA", str(tmp_path))
     startup = tmp_path / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"
@@ -139,6 +181,7 @@ def test_setup_writes_batch_and_removes_legacy_shortcut(tmp_path, monkeypatch, c
     batch = startup / "OpenCode Windows.bat"
     content = batch.read_text(encoding="utf-8")
     assert "windows_opencode_service.py" in content
+    assert "--sync-secret" in content
     assert "pythonw" in content.lower()
     assert not legacy.exists()
     assert "BOOTSTRAP_STATUS=configured" in capsys.readouterr().out

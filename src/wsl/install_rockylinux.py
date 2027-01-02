@@ -13,8 +13,8 @@ from pathlib import Path
 from wsl_common import (
     DEFAULT_DISTRO,
     checksum_url,
-    distro_exists,
     fetch_text,
+    list_distros_verbose,
     parse_checksum,
     verify_rocky9,
     verify_wsl2,
@@ -48,7 +48,7 @@ def download_image(url: str, part_path: Path) -> None:
         urllib.request.urlretrieve(url, part_path)
 
 
-def main() -> int:
+def main(argv=None) -> int:
     local_app_data = Path(
         os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
     )
@@ -57,13 +57,21 @@ def main() -> int:
     parser.add_argument("--install-dir", type=Path)
     parser.add_argument("--download-dir", type=Path, default=local_app_data / "WSL")
     parser.add_argument("--image-url", default=DEFAULT_IMAGE_URL)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     install_dir = args.install_dir or (local_app_data / "WSL" / args.distro_name)
     download_dir: Path = args.download_dir
 
     try:
-        if distro_exists(args.distro_name):
-            verify_wsl2(args.distro_name)
+        version = next(
+            (v for name, _state, v, _default in list_distros_verbose()
+             if name == args.distro_name),
+            None,
+        )
+        if version is not None:
+            if version != 2:
+                raise RuntimeError(
+                    f"'{args.distro_name}' is not WSL 2 (version={version})"
+                )
             rocky_version = verify_rocky9(args.distro_name)
             print(f"Distro '{args.distro_name}' already exists "
                   f"(Rocky {rocky_version}, WSL 2).")

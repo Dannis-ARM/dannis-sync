@@ -28,7 +28,7 @@ def pythonw_path() -> Path:
 def batch_content() -> str:
     return (
         "@echo off\r\n"
-        f'start "" /b "{pythonw_path()}" "{LAUNCHER}"\r\n'
+        f'start "" /b "{pythonw_path()}" "{LAUNCHER}" --sync-secret\r\n'
     )
 
 

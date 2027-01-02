@@ -58,12 +58,12 @@ def apply_wslconfig(path: Path, *, shutdown: bool = True) -> tuple[bool, int, in
     return True, memory_gb, swap_gb
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Merge WSL 2 settings into .wslconfig.")
     parser.add_argument("--path", type=Path, default=default_wslconfig_path())
     parser.add_argument("--no-shutdown", action="store_true",
                         help="Do not run wsl --shutdown when the file changed")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     try:
         changed, _memory_gb, _swap_gb = apply_wslconfig(

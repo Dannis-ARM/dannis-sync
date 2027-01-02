@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install the Swift toolchain for the target user via swiftly."""
 
+import json
 import os
 import shutil
 import sys
@@ -75,6 +76,15 @@ def install_toolchain(user, version: str) -> None:
         die(f"Swift {version} toolchain directory not found: {toolchain}")
 
 
+def swiftly_in_use(user, version: str) -> bool:
+    config = user.home / SWIFTLY_DIR / "config.json"
+    try:
+        data = json.loads(config.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return isinstance(data, dict) and data.get("inUse") == version
+
+
 def main() -> int:
     check_root()
     user = load_target_user()
@@ -90,8 +100,11 @@ def main() -> int:
         install_swiftly(user)
         install_toolchain(user, version)
 
-    run_user(user, [str(swiftly), "use", version, "--global-default", "--assume-yes"],
-             cwd=user.home)
+    if swiftly_in_use(user, version):
+        log(f"Swift {version} already selected")
+    else:
+        run_user(user, [str(swiftly), "use", version, "--global-default", "--assume-yes"],
+                 cwd=user.home)
     return 0
 
 

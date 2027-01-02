@@ -10,6 +10,7 @@ src/wsl/
 ├── configure_wslconfig.py        # Idempotent merge of %USERPROFILE%\.wslconfig + shutdown on change
 ├── install_rockylinux.py          # Import Rocky 9 WSL 2 image (checksum, os-release check, cleanup)
 ├── set_wsl_default.py            # Set default WSL distro
+├── prepare_wsl.py                # Runs prerequisite/config/install/default-distro phases in one process with step markers
 ├── rockylinux_init.py            # Idempotent in-distro orchestration; stages assets via tar over stdin (no /mnt)
 ├── setup_wsl_opencode_autostart.py # Startup-folder batch booting WSL for opencode-serve
 ├── configure_opencode_firewall.py # Windows Firewall rule allowing TCP 4096 from the detected LAN subnet (Public)
@@ -23,6 +24,7 @@ src/wsl/
     ├── setup_dotfiles.py         # Apply repo dotfiles and deploy shared .gitconfig via include.path
     ├── install_opencode.py       # OpenCode CLI via official installer, bws + bwsw, opencode-serve unit + password fetched via bwsw
     ├── setup_opencode_config.py  # Deploy opencode.jsonc + AGENTS.md, install pinned skills CLI via npm, Matt Pocock skills and user-defined skills
+    ├── run_init_steps.py         # Run staged post-wsl.conf steps in one WSL invocation, parallel within dependency stages
     └── verify.py                 # Exit-code based verification (systemd units, mount propagation, linger, versions, rootless podman bind mount)
 ```
 
@@ -55,7 +57,7 @@ src/wsl/
    - `setup_opencode_config.py` deploys `opencode.jsonc` and `~/.config/opencode/AGENTS.md` (global AGENTS.md + OpenCode delegation fragment), installs the pinned skills CLI globally via npm, installs the Matt Pocock skills (`grilling`, `to-tickets`, `to-spec`, `implement`, `prototype`) globally for OpenCode, and copies the user-defined skills into `~/.agents/skills`
    - Configures `XDG_RUNTIME_DIR` in `~/.bashrc` and enables systemd linger for the default user
    - Verifies the default user launches as expected and runs `verify.py` as the target user, which checks `crond` / `opencode-serve` via `systemctl is-enabled --quiet` / `is-active --quiet`, mount propagation, linger, tool versions, and a rootless podman bind mount — all by exit code
-   - Runs `ios-setup/verify.py` as the target user to check the Swift and xtool versions
+   - Runs `ios-setup/verify.py` as the target user to check the selected Swift toolchain and xtool launcher/image state
    - Removes the staging directory
 6. `setup_wsl_opencode_autostart.py`: writes the `WSL OpenCode.bat` Startup-folder batch that
    launches `src/agents/opencode/wsl_opencode_boot.py` under `pythonw.exe` at logon to boot

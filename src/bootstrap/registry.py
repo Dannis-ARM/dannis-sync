@@ -352,24 +352,27 @@ def register_software() -> list[Software]:
         configuration=True,
         description="Provision Rocky Linux 9 WSL distro (idempotent, mirrored networking)",
     ).depends_on(clash_verge).add_task(Task(
-        name="Check WSL prerequisites",
-        script_path=wsl_dir / "check_wsl_prereqs.py",
-    )).add_task(Task(
-        name="Configure .wslconfig",
-        script_path=wsl_dir / "configure_wslconfig.py",
-    )).add_task(Task(
-        name="Install Rocky 9 WSL image",
-        script_path=wsl_dir / "install_rockylinux.py",
-    )).add_task(Task(
-        name="Set default WSL distro",
-        script_path=wsl_dir / "set_wsl_default.py",
+        name="Prepare WSL",
+        script_path=wsl_dir / "prepare_wsl.py",
     )).add_task(Task(
         name="Initialize Rocky 9 WSL",
         script_path=wsl_dir / "rockylinux_init.py",
-    )).add_task(Task(
+    ))
+
+    wsl_opencode_autostart = Software(
+        name="WSL OpenCode Autostart",
+        configuration=True,
+        description="Configure the Startup-folder batch that boots WSL for opencode-serve",
+    ).add_task(Task(
         name="Configure WSL OpenCode autostart",
         script_path=wsl_dir / "setup_wsl_opencode_autostart.py",
-    )).add_task(Task(
+    ))
+
+    opencode_firewall = Software(
+        name="OpenCode Firewall",
+        configuration=True,
+        description="Allow inbound OpenCode server ports from LAN and EasyTier",
+    ).add_task(Task(
         name="Allow OpenCode 4096 from LAN in Windows Firewall",
         script_path=wsl_dir / "configure_opencode_firewall.py",
         resources=("firewall", "uac"),
@@ -406,6 +409,8 @@ def register_software() -> list[Software]:
         agent_rules,
         vscode_configs,
         wsl_rocky9,
+        wsl_opencode_autostart,
+        opencode_firewall,
     ]
 
     return INSTALL_ORDER
