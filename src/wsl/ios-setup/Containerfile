@@ -1,0 +1,5 @@
+FROM docker.io/library/ubuntu:22.04
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    binutils ca-certificates libc6-dev libcurl4 libedit2 libsqlite3-0 libxml2 libuuid1 tzdata zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+ENV APPIMAGE_EXTRACT_AND_RUN=1

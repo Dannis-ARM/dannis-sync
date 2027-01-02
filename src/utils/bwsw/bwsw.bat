@@ -1,2 +1,2 @@
 @echo off
-python %~dp0\bwsw.py %*
+python "%~dp0bwsw.py" %*

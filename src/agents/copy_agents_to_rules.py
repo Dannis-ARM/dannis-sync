@@ -1,40 +1,41 @@
 """
-Copy AGENTS.md to Documents\Cline\Rules directory.
+Sync the global AGENTS.md to Claude Code, OpenCode and Codex.
 """
 
 import logging
 import os
 import shutil
+import sys
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+HOME = Path(os.path.expanduser("~"))
+SKILLS_DIR = Path(__file__).parent / "skills"
+
+# destination -> optional delegation fragment appended for that agent
+DESTINATIONS = {
+    HOME / ".claude" / "CLAUDE.md": None,
+    HOME / ".config" / "opencode" / "AGENTS.md": SKILLS_DIR / "external-agent-delegation-opencode.md",
+    HOME / ".codex" / "AGENTS.md": SKILLS_DIR / "external-agent-delegation-codex.md",
+}
+
 
 def agent_sync():
-    # Define source and destination paths
     source_file = Path(__file__).parent / "AGENTS.md"
-    dest_dir = Path(os.path.expanduser("~")) / "Documents" / "Cline" / "Rules"
-    dest_file = dest_dir / "AGENTS.md"
-    claude_dir = Path(os.path.expanduser("~")) / ".claude"
-    claude_file = claude_dir / "CLAUDE.md"
-
-    # Check if source file exists
     if not source_file.exists():
         logger.error("Source file not found: %s", source_file)
         return False
 
-    # Create destination directories if they don't exist
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    claude_dir.mkdir(parents=True, exist_ok=True)
-
-    # Copy the files
-    shutil.copy2(source_file, dest_file)
-    logger.info("Copied %s to %s", source_file, dest_file)
-    shutil.copy2(source_file, claude_file)
-    logger.info("Copied %s to %s", source_file, claude_file)
+    for dest_file, fragment in DESTINATIONS.items():
+        dest_file.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source_file, dest_file)
+        if fragment and fragment.exists():
+            with open(dest_file, "a", encoding="utf-8") as f:
+                f.write("\n\n" + fragment.read_text(encoding="utf-8"))
+        logger.info("Copied %s to %s", source_file, dest_file)
     return True
 
 
 if __name__ == "__main__":
-    agent_sync()
-
+    sys.exit(0 if agent_sync() else 1)

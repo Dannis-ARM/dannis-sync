@@ -14,7 +14,10 @@ A single installation step that executes a script (`.ps1`, `.bat`, or `.cmd`). A
 A lightweight check that runs in Python **before** spawning any external processes. Returns `True` if the Software is already installed (skip execution), `False` otherwise. Avoids expensive PowerShell startup overhead for already-installed Software.
 
 ### Dependency
-A relationship where one Software requires another Software to be installed first.
+A relationship where one Software requires another Software to be installed first. The scheduler runs independent Software concurrently and only waits on declared dependencies.
+
+### Resource lock
+A named mutex declared on a Software or Task (`scoop`, `user-path`, `agent-config`, `firewall`, `uac`) that serializes components touching the same mutable external state.
 
 ### Bootstrap
 The orchestrator that manages the entire installation flow, respecting dependency order.
@@ -25,18 +28,6 @@ Independent utility scripts that are deployed to `~/.bin` directory and added to
 ### VSCode Sync
 (Not to be modified) Module for synchronizing VSCode configurations (`settings.json`, `keybindings.json`) via symbolic links.
 
-### Proxy Configuration
-Shadowrocket or similar proxy rule configuration files that define routing policies for network traffic.
-
-### Stocks Broker
-Securities trading platforms. The project maintains proxy routing rules for:
-- **IBKR** (Interactive Brokers): routes DIRECT
-- **Schwab** (Charles Schwab): routes DIRECT
-- **Firstrade**: routes via 美国硅谷 (US Silicon Valley proxy)
-
-### DIRECT
-Proxy policy meaning traffic connects directly without going through any proxy.
-
-### 美国硅谷 (US Silicon Valley)
-A specific proxy group/node in the proxy configuration for routing traffic through Silicon Valley, USA.
+### OpenCode Config Sync
+Symlinks the global `opencode.jsonc` to `src/agents/opencode/configs/opencode.jsonc` so shared settings stay in the repository. Machine-specific files (`service.json`, `auth.json`) are excluded.
 

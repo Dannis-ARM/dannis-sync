@@ -10,16 +10,12 @@ cat <<'EOF' > ${user_bashrc}
 alias ls='ls --color=auto'
 alias ll='ls -alh'
 alias cl='clear'
-alias tree='tree -C'
 alias grep='grep --color=auto'
-alias fgrep='fgrep --color=auto'
-alias egrep='egrep --color=auto'
 # tmux
 alias tmux='tmux -2' # tmux with 256 colors
-alias ..='cd ..'
-alias ...='cd ./../..'
-alias ....='cd ./../../..'
 # others
+# Windows interop helpers
+alias win-shutdown='/mnt/c/Windows/System32/shutdown.exe /s /t 0'
 
 # set PS1
 # 跨平台稳健版：绿色用户主机名 + 蓝色路径 + 成功/失败状态提示

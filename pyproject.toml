@@ -1,5 +1,5 @@
 [project]
-name = "vsc-sync"  # 或者 vsc-refresh
+name = "vsc-sync"
 version = "0.1.0"
 description = "Automated VSCode configuration management and rebuild tool"
 readme = "README.md"
@@ -17,10 +17,21 @@ vsc-sync = "sync.vsc.vscode_config:main"
 [dependency-groups]
 dev = [
     "pytest>=8.4.1",
+    "ruff>=0.17.8",
 ]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.pyright]
+extraPaths = ["src/wsl", "src/wsl/init-scripts", "src/wsl/ios-setup"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "PLW", "RUF"]
 
 [tool.uv]
 package = true

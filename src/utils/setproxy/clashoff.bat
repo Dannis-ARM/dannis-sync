@@ -1,5 +1,5 @@
 @echo off
-:: clashoff.bat - Turn off proxy
+:: clashoff.bat - Turn off proxy (Current session only)
 set HTTP_PROXY=
 set HTTPS_PROXY=
 set ALL_PROXY=
@@ -9,8 +9,4 @@ set all_proxy=
 set NO_PROXY=
 set no_proxy=
 
-if "%HTTP_PROXY%"=="" (
-    echo Proxy Status: OFF
-) else (
-    echo Proxy Status: ON -^> %HTTP_PROXY%
-)
+echo Proxy Status: OFF

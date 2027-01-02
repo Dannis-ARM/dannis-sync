@@ -4,8 +4,8 @@ Registry of all Software available for installation.
 This is where you add new Software!
 """
 import json
-import os
 from pathlib import Path
+
 from .models import Software, Task
 from .precheck import (
     check_command,
@@ -54,17 +54,26 @@ def register_software() -> list[Software]:
         name="Scoop",
         description="Windows command-line package manager",
         pre_check=check_command("scoop"),
+        resources=("scoop", "user-path"),
     ).add_task(Task(
         name="Install Scoop",
-        script_path=src_dir / "install-scoop.ps1",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "irm get.scoop.sh -Proxy $env:HTTPS_PROXY | iex",
+        ],
+    )).add_task(Task(
+        name="Configure Scoop proxy",
+        script_path=src_dir / "tools" / "scoop" / "configure_scoop_proxy.py",
+        always_run=True,
     ))
 
-    scoop_proxy = Software(
-        name="Scoop Proxy",
-        description="Persist detected proxy into scoop config",
-    ).depends_on(scoop).add_task(Task(
-        name="Configure Scoop proxy",
-        command=["scoop", "config", "proxy", os.environ.get("SCOOP_PROXY", "")],
+    git_config = Software(
+        name="Git Config",
+        configuration=True,
+        description="Deploy shared .gitconfig and include it via include.path",
+    ).add_task(Task(
+        name="Deploy Git config",
+        script_path=src_dir / "tools" / "git" / "setup_git_config.py",
     ))
 
     # ------------------------------
@@ -75,36 +84,49 @@ def register_software() -> list[Software]:
         name="Java",
         description="Java Development Kit",
         pre_check=check_command("java"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install Java",
-        script_path=src_dir / "sdk" / "java" / "install-java.ps1",
+        script_path=src_dir / "sdk" / "java" / "install_java.py",
     ))
 
     python_uv = Software(
         name="Python (uv)",
         description="Python with uv package manager",
         pre_check=check_command("uv"),
+        resources=("user-path",),
     ).add_task(Task(
         name="Install uv",
-        script_path=src_dir / "sdk" / "python" / "install-uv.bat",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "irm https://astral.sh/uv/install.ps1 | iex",
+        ],
     ))
 
     node_pnpm = Software(
         name="Node.js (pnpm)",
         description="Node.js with pnpm package manager",
         pre_check=check_command("pnpm"),
+        resources=("user-path",),
     ).add_task(Task(
         name="Install pnpm",
-        script_path=src_dir / "sdk" / "node" / "install-pnpm.ps1",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "Set-Location $env:USERPROFILE; iwr https://get.pnpm.io/install.ps1 -UseBasicParsing | Invoke-Expression",
+        ],
     ))
 
     node_bun = Software(
         name="Node.js (bun)",
         description="Node.js with Bun runtime",
         pre_check=check_command("bun"),
+        resources=("user-path",),
     ).add_task(Task(
         name="Install Bun",
-        script_path=src_dir / "sdk" / "node" / "install-bun.ps1",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "Set-Location $env:USERPROFILE; irm bun.sh/install.ps1 | iex",
+        ],
     ))
 
     # ------------------------------
@@ -115,16 +137,18 @@ def register_software() -> list[Software]:
         name="PowerShell",
         description="Latest PowerShell",
         pre_check=check_scoop("pwsh"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install PowerShell",
-        script_path=src_dir / "tools" / "pwsh" / "install-pwsh.ps1",
+        script_path=src_dir / "tools" / "pwsh" / "install_pwsh.py",
     ))
 
     github_cli = Software(
         name="GitHub CLI",
         description="GitHub command-line tool",
         pre_check=check_scoop("gh"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install GitHub CLI",
         command=["scoop", "install", "gh"],
     ))
@@ -133,7 +157,8 @@ def register_software() -> list[Software]:
         name="Windows Terminal",
         description="Modern Windows terminal",
         pre_check=check_scoop("windows-terminal"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Ensure extras bucket",
         action=ensure_scoop_bucket("extras"),
     )).add_task(Task(
@@ -145,9 +170,29 @@ def register_software() -> list[Software]:
         name="jq",
         description="Lightweight and flexible command-line JSON processor",
         pre_check=check_command("jq"),
-    ).add_task(Task(
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
         name="Install jq",
         command=["scoop", "install", "jq"],
+    ))
+
+    bws_version = _load_pinned_version(src_dir, "bws")
+    bws = Software(
+        name="Bitwarden Secrets Manager CLI",
+        description="Bitwarden Secrets Manager command-line interface",
+        pre_check=(
+            check_command_version("bws", bws_version)
+            if bws_version
+            else check_scoop("bitwarden-secrets-manager-cli")
+        ),
+        resources=("scoop",),
+    ).depends_on(scoop).add_task(Task(
+        name="Install Bitwarden Secrets Manager CLI",
+        command=[
+            "scoop",
+            "install",
+            f"bitwarden-secrets-manager-cli@{bws_version}",
+        ] if bws_version else ["scoop", "install", "bitwarden-secrets-manager-cli"],
     ))
 
     clash_verge_version = _load_pinned_version(src_dir, "clash-verge")
@@ -162,14 +207,11 @@ def register_software() -> list[Software]:
     ).add_task(Task(
         name="Install Clash Verge",
         script_path=src_dir / "tools" / "clash-verge" / "install-clash-verge.ps1",
-    ))
-
-    clash_verge_config = Software(
-        name="Clash Verge Config",
-        description="Set Clash Verge mixed port to 7890 and enable auto-launch",
-    ).depends_on(clash_verge).add_task(Task(
+        resources=("uac",),
+    )).add_task(Task(
         name="Configure Clash Verge port",
-        script_path=src_dir / "tools" / "clash-verge" / "configure-clash-verge.ps1",
+        script_path=src_dir / "tools" / "clash-verge" / "configure_clash_verge.py",
+        always_run=True,
     ))
 
     # ------------------------------
@@ -178,14 +220,30 @@ def register_software() -> list[Software]:
 
     claude_cli = Software(
         name="Claude CLI",
-        description="Anthropic Claude Code CLI + CC Switch",
+        description="Anthropic Claude Code CLI",
         pre_check=check_command("claude"),
-    ).add_task(Task(
+        resources=("user-path",),
+    ).depends_on(jq).add_task(Task(
         name="Install Claude CLI",
-        script_path=src_dir / "agents" / "claude" / "install-cc.ps1",
+        command=[
+            "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+            "irm -Proxy $env:HTTPS_PROXY https://claude.ai/install.ps1 | iex",
+        ],
+    )).add_task(Task(
+        name="Install Claude configs",
+        script_path=src_dir / "agents" / "claude" / "install_cc_cfgs.py",
+        always_run=True,
     ))
 
-    # Claude Code skills themselves (tdd, handoff, etc.) are project-scoped
+    cc_switch = Software(
+        name="CC Switch",
+        description="Claude Code provider switcher",
+    ).add_task(Task(
+        name="Install CC Switch",
+        script_path=src_dir / "agents" / "claude" / "install_cc_switch.py",
+    ))
+
+    # Claude Code skills themselves are project-scoped
     # assets managed per-project via `skills-lock.json`, NOT installed by
     # bootstrap. Only the `skills` CLI itself is installed globally.
     skills_version = _load_pinned_version(src_dir, "skills")
@@ -199,15 +257,7 @@ def register_software() -> list[Software]:
         ),
     ).depends_on(node_pnpm).add_task(Task(
         name="Install Skills CLI",
-        script_path=src_dir / "agents" / "skills" / "install-skills.ps1",
-    ))
-
-    claude_cfgs = Software(
-        name="Claude Configs",
-        description="Claude Code configs (statusline, notification hooks)",
-    ).depends_on(claude_cli, jq).add_task(Task(
-        name="Install Claude configs",
-        script_path=src_dir / "agents" / "claude" / "install-cc-cfgs.ps1",
+        command=["npm", "install", "-g", f"skills@{skills_version}" if skills_version else "skills"],
     ))
 
     opencode_desktop = Software(
@@ -216,7 +266,7 @@ def register_software() -> list[Software]:
         pre_check=check_file(r"%LOCALAPPDATA%\Programs\ai.opencode.desktop\opencode-desktop.exe"),
     ).add_task(Task(
         name="Install OpenCode Desktop",
-        script_path=src_dir / "agents" / "opencode" / "install-opencode-desktop.ps1",
+        script_path=src_dir / "agents" / "opencode" / "install_opencode_desktop.py",
     ))
 
     opencode_cli_version = _load_pinned_version(src_dir, "opencode-cli")
@@ -228,33 +278,104 @@ def register_software() -> list[Software]:
             if opencode_cli_version
             else check_command("opencode")
         ),
-    ).depends_on(node_bun).add_task(Task(
+    ).depends_on(node_bun, skills_cli).add_task(Task(
         name="Install OpenCode CLI",
-        script_path=src_dir / "agents" / "opencode" / "install-opencode-cli.ps1",
-    ))
-
-    opencode_proxy = Software(
-        name="OpenCode Proxy",
-        description="Proxy environment for the OpenCode background service",
-    ).depends_on(opencode_cli).add_task(Task(
+        script_path=src_dir / "agents" / "opencode" / "install_opencode_cli.py",
+    )).add_task(Task(
+        name="Link OpenCode config",
+        script_path=src_dir / "agents" / "opencode" / "setup_opencode_config.py",
+        always_run=True,
+    )).add_task(Task(
         name="Configure OpenCode proxy",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-proxy.ps1",
+        script_path=src_dir / "agents" / "opencode" / "setup_opencode_proxy.py",
+        always_run=True,
+    )).add_task(Task(
+        name="Configure Windows OpenCode service autostart",
+        script_path=src_dir / "agents" / "opencode" / "setup_windows_opencode_service.py",
+        always_run=True,
+    )).add_task(Task(
+        name="Apply Windows OpenCode service config",
+        script_path=src_dir / "agents" / "opencode" / "windows_opencode_service.py",
+        always_run=True,
+    )).add_task(Task(
+        name="Allow OpenCode 4097 from EasyTier in Windows Firewall",
+        script_path=src_dir / "agents" / "opencode" / "configure_opencode_firewall.py",
+        resources=("firewall", "uac"),
+    )).add_task(Task(
+        name="Configure OpenCode skills",
+        script_path=src_dir / "agents" / "opencode" / "setup_opencode_skills.py",
+        always_run=True,
     ))
 
-    opencode_autostart = Software(
-        name="OpenCode Autostart",
-        description="Start the OpenCode background service at Windows logon",
-    ).depends_on(opencode_cli).add_task(Task(
-        name="Configure OpenCode service autostart",
-        script_path=src_dir / "agents" / "opencode" / "setup-opencode-autostart.ps1",
+    user_defined_skills = Software(
+        name="User-Defined Skills",
+        configuration=True,
+        description="Install user-authored skills for Codex, Claude Code and OpenCode",
+        resources=("agent-config",),
+    ).add_task(Task(
+        name="Configure user-defined skills",
+        script_path=src_dir / "agents" / "skills" / "setup_user_defined_skills.py",
     ))
 
-    opencode_plugin = Software(
-        name="OpenCode Websearch Plugin",
-        description="opencode-websearch plugin for OpenCode",
-    ).depends_on(opencode_cli).add_task(Task(
-        name="Add opencode-websearch plugin",
-        script_path=src_dir / "agents" / "opencode" / "install-opencode-plugin.ps1",
+    codex_setup = Software(
+        name="Codex Setup",
+        description="Codex CLI, proxy configuration and skills plugins",
+        pre_check=check_command("codex"),
+        resources=("agent-config", "user-path"),
+    ).add_task(Task(
+        name="Set up Codex CLI, proxy and plugins",
+        script_path=src_dir / "agents" / "codex" / "setup-codex.ps1",
+    ))
+
+    agent_rules = Software(
+        name="Agent Rules",
+        configuration=True,
+        description="Sync global AGENTS.md to Claude Code, OpenCode and Codex",
+        resources=("agent-config",),
+    ).add_task(Task(
+        name="Sync agent rules",
+        script_path=src_dir / "agents" / "copy_agents_to_rules.py",
+    ))
+
+    vscode_configs = Software(
+        name="VSCode Configs",
+        configuration=True,
+        description="Link VSCode settings and keybindings to this repository",
+    ).add_task(Task(
+        name="Link VSCode configs",
+        script_path=src_dir / "sync" / "vsc" / "vscode_config.py",
+    ))
+
+    wsl_dir = src_dir / "wsl"
+    wsl_rocky9 = Software(
+        name="WSL Rocky 9",
+        configuration=True,
+        description="Provision Rocky Linux 9 WSL distro (idempotent, mirrored networking)",
+    ).depends_on(clash_verge).add_task(Task(
+        name="Prepare WSL",
+        script_path=wsl_dir / "prepare_wsl.py",
+    )).add_task(Task(
+        name="Initialize Rocky 9 WSL",
+        script_path=wsl_dir / "rockylinux_init.py",
+    ))
+
+    wsl_opencode_autostart = Software(
+        name="WSL OpenCode Autostart",
+        configuration=True,
+        description="Configure the Startup-folder batch that boots WSL for opencode-serve",
+    ).add_task(Task(
+        name="Configure WSL OpenCode autostart",
+        script_path=wsl_dir / "setup_wsl_opencode_autostart.py",
+    ))
+
+    opencode_firewall = Software(
+        name="OpenCode Firewall",
+        configuration=True,
+        description="Allow inbound OpenCode server ports from LAN and EasyTier",
+    ).add_task(Task(
+        name="Allow OpenCode 4096 from LAN in Windows Firewall",
+        script_path=wsl_dir / "configure_opencode_firewall.py",
+        resources=("firewall", "uac"),
     ))
 
     # ------------------------------
@@ -264,7 +385,7 @@ def register_software() -> list[Software]:
 
     INSTALL_ORDER = [
         scoop,
-        scoop_proxy,
+        git_config,
         # SDKs
         java,
         python_uv,
@@ -275,17 +396,21 @@ def register_software() -> list[Software]:
         github_cli,
         windows_terminal,
         jq,
+        bws,
         clash_verge,
-        clash_verge_config,
         # Agents
         claude_cli,
+        cc_switch,
         skills_cli,
-        claude_cfgs,
         opencode_desktop,
         opencode_cli,
-        opencode_proxy,
-        opencode_autostart,
-        opencode_plugin,
+        codex_setup,
+        user_defined_skills,
+        agent_rules,
+        vscode_configs,
+        wsl_rocky9,
+        wsl_opencode_autostart,
+        opencode_firewall,
     ]
 
     return INSTALL_ORDER

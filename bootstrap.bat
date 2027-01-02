@@ -1,3 +1,3 @@
 @echo off
 
-uv run .\src\bootstrap.py
+uv run .\src\run_bootstrap.py

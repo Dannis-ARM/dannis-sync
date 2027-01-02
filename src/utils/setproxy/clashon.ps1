@@ -1,13 +1,6 @@
-# clashon.ps1 - Turn on proxy using Clash
-$env:HTTP_PROXY = "http://127.0.0.1:7890"
-$env:HTTPS_PROXY = "http://127.0.0.1:7890"
-$env:ALL_PROXY = "http://127.0.0.1:7890"
-$env:http_proxy = "http://127.0.0.1:7890"
-$env:https_proxy = "http://127.0.0.1:7890"
-$env:all_proxy = "http://127.0.0.1:7890"
-
-# NO_PROXY - Domains that bypass proxy
-$noProxyList = @(
+# clashon.ps1 - Turn on proxy using Clash (current process only)
+$proxyUrl = "http://127.0.0.1:7890"
+$noProxy = @(
     "localhost", "127.0.0.1", "::1",
     ".cn",
     ".baidu.com",
@@ -20,12 +13,13 @@ $noProxyList = @(
     ".bytedance.com", ".toutiao.com", ".douyin.com", ".volces.com", ".ark.cn-beijing.volcesapi.com",
     ".tsinghua.edu.cn", ".edu.cn", ".ac.cn",
     ".xiaomi.com", ".huawei.com"
-)
-$env:NO_PROXY = $noProxyList -join ","
-$env:no_proxy = $env:NO_PROXY
+) -join ","
 
-if ($env:HTTP_PROXY -eq "") {
-    Write-Host "Proxy Status: OFF"
-} else {
-    Write-Host "Proxy Status: ON -> $env:HTTP_PROXY"
+foreach ($name in "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy") {
+    Set-Item "Env:$name" $proxyUrl
 }
+foreach ($name in "NO_PROXY", "no_proxy") {
+    Set-Item "Env:$name" $noProxy
+}
+
+Write-Host "Proxy Status: ON -> $proxyUrl"
