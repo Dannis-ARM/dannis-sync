@@ -25,6 +25,10 @@
   - Validate external input (HTTP requests, files, user input, third-party APIs, message queues) — untrusted data entering the system.
   - Validate public APIs / library interfaces — callers rely on documented failure modes.
   - Skip defensive checks in private/internal functions — the caller guarantees preconditions.
+- Prefer checked-in, idempotent scripts/templates over one-off edits or commands, especially for configuration, generated files, and values derived from machine state (IPs, subnets, paths, versions) or secrets.
+- When asked to change configuration, routing rules, or generated output, update the generator/template (plus tests and README) and run it to produce the result; do not hand-edit generated outputs or hardcode derived values.
+- Keep sources/templates in git and generated outputs gitignored. Provide one documented command the user can re-run (e.g. `uv run python scripts/...`).
+- Direct one-off edits are acceptable only for truly static, non-recurring content; state why when taking that route.
 - Automation scripts must be idempotent and safe to retry.
 - Keep README and relevant docs synchronized.
 - Run relevant tests and verify before completion; report verification results and remaining limitations.
