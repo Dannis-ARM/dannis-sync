@@ -20,6 +20,7 @@
 - Use English for comments and logs; implement proper logging and explicit error handling.
 - Consider security, performance, and edge cases.
 - Prefer Python scripts over Bash or PowerShell unless shell-native state or platform-only APIs require them.
+- Use `uv` for Python environments, dependencies, and running scripts/tests; use `pytest` for tests.
 - Defensive programming:
   - Validate external input (HTTP requests, files, user input, third-party APIs, message queues) — untrusted data entering the system.
   - Validate public APIs / library interfaces — callers rely on documented failure modes.
